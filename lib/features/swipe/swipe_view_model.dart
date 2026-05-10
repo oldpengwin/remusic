@@ -1,0 +1,325 @@
+import 'dart:async';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../data/models/song_model.dart';
+import '../../data/models/decision_model.dart';
+import '../../domain/repositories/song_repository.dart';
+import '../../domain/repositories/discovery_repository.dart';
+import '../../domain/services/priority_sort_service.dart';
+import '../../domain/services/taste_engine_service.dart';
+import '../../domain/services/audio_analysis_service.dart';
+import '../../services/iap_service.dart';
+import '../../core/constants/app_dimensions.dart';
+import '../../core/utils/haptics_util.dart';
+
+// Swipe screen state
+class SwipeState {
+  final SongModel?     current_song;
+  final SessionState   session;
+  final bool           is_loading;
+  final bool           stack_exhausted;
+  final SwipeToast?    toast;
+  final bool           vibration_enabled;
+  final bool           autoplay_enabled;
+
+  SwipeState({
+    this.current_song,
+    SessionState? session,
+    this.is_loading       = true,
+    this.stack_exhausted  = false,
+    this.toast,
+    this.vibration_enabled = true,
+    this.autoplay_enabled  = true,
+  }) : session = session ?? SessionState();
+
+
+  SwipeState copy_with({
+    SongModel?    current_song,
+    SessionState? session,
+    bool?         is_loading,
+    bool?         stack_exhausted,
+    SwipeToast?   toast,
+    bool?         vibration_enabled,
+    bool?         autoplay_enabled,
+    bool          clear_toast = false,
+  }) => SwipeState(
+        current_song:      current_song     ?? this.current_song,
+        session:           session          ?? this.session,
+        is_loading:        is_loading       ?? this.is_loading,
+        stack_exhausted:   stack_exhausted  ?? this.stack_exhausted,
+        toast:             clear_toast ? null : (toast ?? this.toast),
+        vibration_enabled: vibration_enabled?? this.vibration_enabled,
+        autoplay_enabled:  autoplay_enabled ?? this.autoplay_enabled,
+      );
+}
+
+class SwipeToast {
+  final String  message;
+  final bool    is_warning; // fatigue warning uses different styling
+
+  const SwipeToast({required this.message, this.is_warning = false});
+}
+
+class SwipeViewModel extends AsyncNotifier<SwipeState> {
+  late final PrioritySortService  _sort_service;
+  late final TasteEngineService   _taste_engine;
+  late final AudioAnalysisService _audio;
+  late final SongRepository       _song_repo;
+  late final DiscoveryRepository  _discovery_repo;
+
+  Timer? _toast_timer;
+  Timer? _minute_timer;
+
+  @override
+  Future<SwipeState> build() async {
+    _sort_service   = PrioritySortService();
+    _taste_engine   = TasteEngineService();
+    _audio          = AudioAnalysisService.instance;
+    _song_repo      = ref.read(song_repository_provider);
+    _discovery_repo = ref.read(discovery_repository_provider);
+
+    await _sort_service.init();
+    await _taste_engine.init();
+
+    // Load persisted settings
+    final is_premium = await IapService.instance.is_premium;
+
+    final state = SwipeState(
+      current_song:  _sort_service.current_song,
+      session:       _sort_service.session.copy_with(is_premium: is_premium),
+      is_loading:    false,
+      stack_exhausted: _sort_service.is_exhausted,
+    );
+
+    // Pre-fetch audio features for the first few cards
+    _prefetch_features();
+
+    // Start the 30-second still-deciding timer
+    _reset_minute_timer();
+
+    // IAP premium callback
+    IapService.instance.on_premium_changed = (is_premium) {
+      _sort_service.grant_premium();
+      state_update((s) => s.copy_with(
+        session: s.session.copy_with(is_premium: is_premium),
+      ));
+    };
+
+    ref.onDispose(() {
+      _toast_timer?.cancel();
+      _minute_timer?.cancel();
+      _audio.stop_preview();
+    });
+
+    return state;
+  }
+
+  // ── Decision handlers ─────────────────────────────────────────────────────
+
+  Future<SwipeResult> on_delete() async {
+    final current = _sort_service.current_song;
+    if (current == null) return SwipeResult.no_song;
+
+    await HapticsUtil.delete(
+      enabled: state.valueOrNull?.vibration_enabled ?? true,
+    );
+
+    // Stop preview if playing
+    await _audio.stop_preview();
+
+    // Process decision
+    final new_session = await _sort_service.process_delete(current);
+
+    // Add to cleaned playlist (fire and forget)
+    _song_repo.delete_song(
+      song:             current,
+      add_to_playlist:  true,
+    );
+
+    // Dismiss toast immediately
+    _cancel_toast_timers();
+
+    // Build next state
+    final toast = SwipeToast(
+      message: '${current.title} added to ${_playlist_name()}',
+    );
+
+    state_update((s) => s.copy_with(
+      current_song:   _sort_service.current_song,
+      session:        new_session,
+      stack_exhausted:_sort_service.is_exhausted,
+      toast:          toast,
+    ));
+
+    // Show toast briefly then revert to still-deciding
+    _schedule_toast_revert();
+
+    // Check triggers
+    return _check_triggers(new_session);
+  }
+
+  Future<SwipeResult> on_keep() async {
+    final current = _sort_service.current_song;
+    if (current == null) return SwipeResult.no_song;
+
+    await HapticsUtil.keep(
+      enabled: state.valueOrNull?.vibration_enabled ?? true,
+    );
+
+    await _audio.stop_preview();
+
+    final result = await _sort_service.process_keep(current);
+
+    // Update taste vector if audio features available
+    await _taste_engine.on_keep(current.spotify_id);
+
+    // Haptic milestone if just protected
+    if (result.just_protected) {
+      await HapticsUtil.protected_milestone(
+        enabled: state.valueOrNull?.vibration_enabled ?? true,
+      );
+    }
+
+    _cancel_toast_timers();
+
+    state_update((s) => s.copy_with(
+      current_song:   _sort_service.current_song,
+      session:        result.session,
+      stack_exhausted:_sort_service.is_exhausted,
+      clear_toast:    true,
+    ));
+
+    _reset_minute_timer();
+    return _check_triggers(result.session);
+  }
+
+  SwipeResult _check_triggers(SessionState session) {
+    if (_sort_service.should_trigger_paywall) return SwipeResult.paywall;
+    if (_sort_service.should_trigger_cleanser) return SwipeResult.cleanser;
+    if (_sort_service.should_warn_fatigue) {
+      _show_fatigue_warning();
+      return SwipeResult.none;
+    }
+    return SwipeResult.none;
+  }
+
+  // ── Preview playback ──────────────────────────────────────────────────────
+
+  Future<bool> toggle_preview() async {
+    final song = _sort_service.current_song;
+    if (song == null) return false;
+
+    if (_audio.is_preview_playing) {
+      await _audio.stop_preview();
+      return false;
+    } else {
+      final started = await _audio.play_preview(song);
+      return started;
+    }
+  }
+
+  // ── Toast management ──────────────────────────────────────────────────────
+
+  void _reset_minute_timer() {
+    _minute_timer?.cancel();
+    _minute_timer = Timer(
+      Duration(milliseconds: AppDimensions.minute_toast_ms),
+      _show_still_deciding,
+    );
+  }
+
+  void _cancel_toast_timers() {
+    _toast_timer?.cancel();
+    _minute_timer?.cancel();
+  }
+
+  void _show_still_deciding() {
+    state_update((s) => s.copy_with(
+      toast: const SwipeToast(message: 'Still deciding? Take your time, but don\'t overthink it!'),
+    ));
+  }
+
+  void _show_fatigue_warning() {
+    state_update((s) => s.copy_with(
+      toast: const SwipeToast(
+        message: 'You\'ve reviewed 90 songs this hour — consider a short break',
+        is_warning: true,
+      ),
+    ));
+    HapticsUtil.nudge(enabled: state.valueOrNull?.vibration_enabled ?? true);
+  }
+
+  void _schedule_toast_revert() {
+    _toast_timer = Timer(const Duration(seconds: 3), () {
+      // Revert to still-deciding toast if no new action taken
+      final current_toast = state.valueOrNull?.toast;
+      if (current_toast != null && !current_toast.message.contains('Still deciding')) {
+        _show_still_deciding();
+      }
+    });
+    _reset_minute_timer();
+  }
+
+  void dismiss_toast() {
+    _cancel_toast_timers();
+    state_update((s) => s.copy_with(clear_toast: true));
+  }
+
+  // ── Cleanser complete ─────────────────────────────────────────────────────
+
+  Future<void> on_cleanser_complete() async {
+    await _sort_service.complete_cleanser();
+    state_update((s) => s.copy_with(
+      session: _sort_service.session,
+    ));
+    _reset_minute_timer();
+  }
+
+  // ── Settings sync ─────────────────────────────────────────────────────────
+
+  void set_vibration(bool enabled) {
+    state_update((s) => s.copy_with(vibration_enabled: enabled));
+  }
+
+  void set_autoplay(bool enabled) {
+    state_update((s) => s.copy_with(autoplay_enabled: enabled));
+  }
+
+  // ── Pre-fetch ─────────────────────────────────────────────────────────────
+
+  void _prefetch_features() {
+    final ahead = _sort_service.peek_ahead(n: 3);
+    if (ahead.isEmpty) return;
+    _discovery_repo.resolve_features_batch(
+      ahead.map((s) => (spotify_id: s.spotify_id, preview_url: s.preview_url)).toList(),
+    );
+  }
+
+  // ── Helpers ───────────────────────────────────────────────────────────────
+
+  String _playlist_name() {
+    final song = _sort_service.current_song;
+    if (song == null) return 'cleaned by ReMusic';
+    return song.source_service == 'apple_music'
+        ? 'cleaned by ReMusic'
+        : 'cleaned by ReMusic';
+  }
+
+  void state_update(SwipeState Function(SwipeState) updater) {
+    final current = state.valueOrNull;
+    if (current == null) return;
+    state = AsyncData(updater(current));
+  }
+
+  // Expose for screen
+  SessionState? get session => state.valueOrNull?.session;
+  SongModel?    get current_song => _sort_service.current_song;
+}
+
+enum SwipeResult { none, cleanser, paywall, no_song }
+
+final swipe_view_model_provider =
+    AsyncNotifierProvider<SwipeViewModel, SwipeState>(
+  SwipeViewModel.new,
+);
+

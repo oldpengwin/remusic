@@ -1,0 +1,243 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:app_links/app_links.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../../data/remote/spotify_api_service.dart';
+import '../../data/remote/apple_music_service.dart';
+import '../../data/secure/keychain_service.dart';
+import '../../data/local/database_helper.dart';
+import '../../domain/repositories/song_repository.dart';
+
+// Connect screen view model.
+// Manages OAuth flows for Spotify, Apple Music, and Last.fm setup.
+//
+// OAuth flow:
+//   1. User taps service button → show OAuthSheet modal
+//   2. User taps Authorise → open system browser with auth URL
+//   3. Spotify/Apple redirect back via remusic://callback deep link
+//   4. app_links catches the URI → handle_callback() called
+//   5. Token saved to Keychain → service marked connected
+//   6. Background library sync triggered
+//
+// Last.fm uses a different flow (API key + getMobileSession)
+// managed by the LastfmSetupFlow widget directly,
+// which calls save_lastfm_key() on this view model.
+//
+// The continue button is enabled once at least one service is connected.
+
+class ConnectState {
+  final bool spotify_connected;
+  final bool apple_connected;
+  final bool lastfm_connected;
+  final bool spotify_loading;
+  final bool apple_loading;
+  final bool syncing;
+  final String? error;
+
+  const ConnectState({
+    this.spotify_connected = false,
+    this.apple_connected   = false,
+    this.lastfm_connected  = false,
+    this.spotify_loading   = false,
+    this.apple_loading     = false,
+    this.syncing           = false,
+    this.error,
+  });
+
+  bool get can_continue => spotify_connected || apple_connected;
+
+  ConnectState copy_with({
+    bool?   spotify_connected,
+    bool?   apple_connected,
+    bool?   lastfm_connected,
+    bool?   spotify_loading,
+    bool?   apple_loading,
+    bool?   syncing,
+    String? error,
+    bool    clear_error = false,
+  }) => ConnectState(
+        spotify_connected: spotify_connected ?? this.spotify_connected,
+        apple_connected:   apple_connected   ?? this.apple_connected,
+        lastfm_connected:  lastfm_connected  ?? this.lastfm_connected,
+        spotify_loading:   spotify_loading   ?? this.spotify_loading,
+        apple_loading:     apple_loading     ?? this.apple_loading,
+        syncing:           syncing           ?? this.syncing,
+        error:             clear_error ? null : (error ?? this.error),
+      );
+}
+
+class ConnectViewModel extends Notifier<ConnectState> {
+  late final SpotifyApiService  _spotify;
+  late final AppleMusicService  _apple;
+  late final SongRepository     _song_repo;
+  late final AppLinks           _app_links;
+
+  @override
+  ConnectState build() {
+    _spotify   = SpotifyApiService.instance;
+    _apple     = AppleMusicService.instance;
+    _song_repo = ref.read(song_repository_provider);
+    _app_links = AppLinks();
+
+    // Listen for OAuth deep link callbacks
+    _app_links.uriLinkStream.listen(_handle_deep_link);
+
+    // Restore existing connection state on rebuild
+    _restore_connection_state();
+
+    return const ConnectState();
+  }
+
+  // ── Connection state restore ──────────────────────────────────────────────
+
+  Future<void> _restore_connection_state() async {
+    final status = await _song_repo.get_connection_status();
+    state = state.copy_with(
+      spotify_connected: status.spotify,
+      apple_connected:   status.apple,
+      lastfm_connected:  status.lastfm,
+    );
+  }
+
+  // ── Spotify OAuth ─────────────────────────────────────────────────────────
+
+  /// Opens the Spotify OAuth URL in the system browser.
+  Future<void> connect_spotify() async {
+    state = state.copy_with(spotify_loading: true, clear_error: true);
+    try {
+      final url = _spotify.build_auth_url();
+      final uri = Uri.parse(url);
+      if (await canLaunchUrl(uri)) {
+        await launchUrl(uri, mode: LaunchMode.externalApplication);
+      } else {
+        state = state.copy_with(
+          spotify_loading: false,
+          error: 'Could not open browser. Please try again.',
+        );
+      }
+    } catch (e) {
+      state = state.copy_with(
+        spotify_loading: false,
+        error: 'Spotify connection failed. Please try again.',
+      );
+    }
+  }
+
+  /// Disconnects Spotify — clears tokens and updates state.
+  Future<void> disconnect_spotify() async {
+    await _song_repo.disconnect_spotify();
+    state = state.copy_with(spotify_connected: false);
+  }
+
+  // ── Apple Music ───────────────────────────────────────────────────────────
+
+  /// Requests Apple Music authorisation via MusicKit.
+  Future<void> connect_apple() async {
+    state = state.copy_with(apple_loading: true, clear_error: true);
+    try {
+      final status = await _apple.request_authorisation();
+      if (status == AppleMusicAuthStatus.authorized) {
+        await KeychainService.save_apple_music_token('authorized');
+        await DatabaseHelper.write_state(AppStateKeys.apple_connected, 'true');
+        state = state.copy_with(
+          apple_connected: true,
+          apple_loading:   false,
+        );
+        _trigger_sync();
+      } else {
+        state = state.copy_with(
+          apple_loading: false,
+          error: status == AppleMusicAuthStatus.restricted
+              ? 'Apple Music is restricted on this device.'
+              : 'Apple Music access was denied. Enable it in Settings → Privacy → Media & Apple Music.',
+        );
+      }
+    } catch (e) {
+      state = state.copy_with(
+        apple_loading: false,
+        error: 'Apple Music connection failed.',
+      );
+    }
+  }
+
+  Future<void> disconnect_apple() async {
+    await _song_repo.disconnect_apple();
+    state = state.copy_with(apple_connected: false);
+  }
+
+  // ── Last.fm ───────────────────────────────────────────────────────────────
+
+  /// Validates and saves the user-provided Last.fm API key.
+  /// Called from LastfmSetupFlow widget on step 3.
+  Future<bool> save_lastfm_key(String api_key) async {
+    if (!KeychainService.validate_lastfm_key(api_key)) {
+      state = state.copy_with(
+        error: 'Invalid API key format. Last.fm keys are 32 hex characters.',
+      );
+      return false;
+    }
+
+    await KeychainService.save_lastfm_api_key(api_key.trim());
+    await DatabaseHelper.write_state(AppStateKeys.lastfm_connected, 'true');
+    state = state.copy_with(
+      lastfm_connected: true,
+      clear_error:      true,
+    );
+    return true;
+  }
+
+  Future<void> disconnect_lastfm() async {
+    await _song_repo.disconnect_lastfm();
+    state = state.copy_with(lastfm_connected: false);
+  }
+
+  // ── Deep link handler ─────────────────────────────────────────────────────
+
+  Future<void> _handle_deep_link(Uri uri) async {
+    if (uri.scheme != 'remusic') return;
+    if (uri.host == 'callback') {
+      await _handle_spotify_callback(uri);
+    }
+  }
+
+  Future<void> _handle_spotify_callback(Uri uri) async {
+    final success = await _spotify.handle_callback(uri);
+    if (success) {
+      await DatabaseHelper.write_state(AppStateKeys.spotify_connected, 'true');
+      state = state.copy_with(
+        spotify_connected: true,
+        spotify_loading:   false,
+        clear_error:       true,
+      );
+      _trigger_sync();
+    } else {
+      state = state.copy_with(
+        spotify_loading: false,
+        error: 'Spotify authorisation failed. Please try again.',
+      );
+    }
+  }
+
+  // ── Background library sync ───────────────────────────────────────────────
+
+  /// Triggers a library sync in the background after successful connect.
+  /// Does not block the UI — completes silently.
+  void _trigger_sync() {
+    if (state.syncing) return;
+    state = state.copy_with(syncing: true);
+    _song_repo.sync_library().then((_) {
+      state = state.copy_with(syncing: false);
+    }).catchError((e) {
+      state = state.copy_with(syncing: false);
+    });
+  }
+
+  // ── Error handling ────────────────────────────────────────────────────────
+
+  void clear_error() => state = state.copy_with(clear_error: true);
+}
+
+final connect_view_model_provider =
+    NotifierProvider<ConnectViewModel, ConnectState>(
+  ConnectViewModel.new,
+);

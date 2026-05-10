@@ -1,0 +1,32 @@
+# Flutter/Dart 
+.dart_tool/ 
+.flutter-plugins 
+.flutter-plugins-dependencies 
+.packages 
+build/ 
+*.g.dart 
+*.freezed.dart 
+ 
+# Android 
+android/.gradle/ 
+android/app/build/ 
+android/app/.cxx/ 
+android/build/ 
+android/local.properties 
+android/key.properties 
+android/app/remusic_upload_key.jks 
+ 
+# iOS 
+ios/Pods/ 
+ios/.symlinks/ 
+ios/Flutter/ephemeral/ 
+ios/Flutter/Generated.xcconfig 
+ios/Flutter/flutter_export_environment.sh 
+ 
+# IDE 
+.idea/ 
+*.iml 
+.vscode/ 
+ 
+# OS 
+.DS_Store

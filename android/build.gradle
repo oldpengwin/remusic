@@ -1,0 +1,18 @@
+// Top-level build file. Do not add configuration here.
+// All app-specific configuration is in app/build.gradle.
+
+buildscript {
+    ext.kotlin_version = '2.1.0'
+}
+
+allprojects {
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+
+tasks.register("clean", Delete) {
+    delete rootProject.buildDir
+}
+

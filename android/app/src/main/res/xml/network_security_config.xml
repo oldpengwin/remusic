@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Network security config for ReMusic Android.
+  Enforces HTTPS for all network traffic.
+  No cleartext HTTP permitted in production — all APIs use HTTPS.
+  Debug builds allow cleartext for localhost tooling (Flutter hot reload etc).
+-->
+<network-security-config>
+
+  <!-- ── Production: HTTPS only ────────────────────────────────────────── -->
+  <base-config cleartextTrafficPermitted="false">
+    <trust-anchors>
+      <!-- Trust system CAs — covers Spotify, Last.fm, Apify, AdMob, etc. -->
+      <certificates src="system"/>
+    </trust-anchors>
+  </base-config>
+
+  <!-- ── Debug: allow localhost for Flutter tooling ─────────────────────── -->
+  <debug-overrides>
+    <trust-anchors>
+      <certificates src="system"/>
+      <certificates src="user"/>
+    </trust-anchors>
+  </debug-overrides>
+
+  <!-- ── Domain-specific rules ──────────────────────────────────────────── -->
+  <!-- Spotify API -->
+  <domain-config cleartextTrafficPermitted="false">
+    <domain includeSubdomains="true">api.spotify.com</domain>
+    <domain includeSubdomains="true">accounts.spotify.com</domain>
+  </domain-config>
+
+  <!-- Last.fm API -->
+  <domain-config cleartextTrafficPermitted="false">
+    <domain includeSubdomains="true">ws.audioscrobbler.com</domain>
+    <domain includeSubdomains="true">last.fm</domain>
+  </domain-config>
+
+  <!-- Apify / Musicae API -->
+  <domain-config cleartextTrafficPermitted="false">
+    <domain includeSubdomains="true">api.apify.com</domain>
+  </domain-config>
+
+  <!-- Google AdMob -->
+  <domain-config cleartextTrafficPermitted="false">
+    <domain includeSubdomains="true">googleadservices.com</domain>
+    <domain includeSubdomains="true">googlesyndication.com</domain>
+    <domain includeSubdomains="true">doubleclick.net</domain>
+  </domain-config>
+
+</network-security-config>

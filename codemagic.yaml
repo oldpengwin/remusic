@@ -1,0 +1,185 @@
+workflows:
+
+  # ── iOS Release ─────────────────────────────────────────────────────────────
+  ios-release:
+    name: iOS Release
+    max_build_duration: 90
+    instance_type: mac_mini_m2
+
+    environment:
+      flutter: 3.22.0
+      xcode: latest
+      cocoapods: default
+
+      groups:
+        - app_store_credentials
+        - ios_signing
+
+      vars:
+        BUNDLE_ID:            "com.remusic.app"
+        APP_STORE_APP_ID:     "6766140273"
+        XCODE_WORKSPACE:      "ios/Runner.xcworkspace"
+        XCODE_SCHEME:         "Runner"
+
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: main
+          include: true
+
+    scripts:
+      - name: Set up code signing identities
+        script: |
+          keychain initialize
+          app-store-connect fetch-signing-files \
+            $BUNDLE_ID \
+            --type IOS_APP_STORE \
+            --create
+          keychain add-certificates
+          xcode-project use-profiles
+
+      - name: Install Flutter dependencies
+        script: flutter pub get
+
+      - name: Generate Riverpod / JSON code
+        script: |
+          flutter pub run build_runner build \
+            --delete-conflicting-outputs
+
+      - name: Generate OSS licenses NOTICES file
+        script: flutter pub run oss_licenses
+
+      - name: Run unit tests
+        script: flutter test --coverage
+        ignore_failure: false
+
+      - name: Build iOS release IPA
+        script: |
+          flutter build ipa \
+            --release \
+            --export-options-plist=/Users/builder/export_options.plist
+
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - flutter_drive.log
+      - /tmp/xcodebuild_logs/*.log
+
+    publishing:
+      app_store_connect:
+        api_key:   $APP_STORE_CONNECT_PRIVATE_KEY
+        key_id:    $APP_STORE_CONNECT_KEY_IDENTIFIER
+        issuer_id: $APP_STORE_CONNECT_ISSUER_ID
+        submit_to_testflight: true
+        submit_to_app_store: false
+
+      email:
+        recipients:
+          - remusicsupport@gmail.com
+        notify:
+          success: true
+          failure: true
+
+  # ── Android Release ──────────────────────────────────────────────────────────
+  android-release:
+    name: Android Release
+    max_build_duration: 60
+    instance_type: linux_x2
+
+    environment:
+      flutter: 3.22.0
+      java: 17
+
+      groups:
+        - google_play_credentials
+        - android_signing
+
+      vars:
+        PACKAGE_NAME: "com.remusic.app"
+
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: main
+          include: true
+
+    scripts:
+      - name: Set up Android keystore
+        script: |
+          echo $CM_KEYSTORE | base64 --decode > \
+            android/app/remusic_upload_key.jks
+          cat >> android/key.properties << EOF
+          storePassword=$CM_KEYSTORE_PASSWORD
+          keyPassword=$CM_KEY_PASSWORD
+          keyAlias=$CM_KEY_ALIAS
+          storeFile=remusic_upload_key.jks
+          EOF
+
+      - name: Install Flutter dependencies
+        script: flutter pub get
+
+      - name: Generate code
+        script: |
+          flutter pub run build_runner build \
+            --delete-conflicting-outputs
+
+      - name: Generate OSS licenses
+        script: flutter pub run oss_licenses
+
+      - name: Run unit tests
+        script: flutter test
+        ignore_failure: false
+
+      - name: Build Android App Bundle
+        script: flutter build appbundle --release
+
+    artifacts:
+      - build/app/outputs/**/*.aab
+      - build/app/outputs/**/mapping.txt
+      - flutter_drive.log
+
+    publishing:
+      google_play:
+        credentials: $GCLOUD_SERVICE_ACCOUNT_CREDENTIALS
+        track: internal
+        submit_as_draft: false
+
+      email:
+        recipients:
+          - remusicsupport@gmail.com
+        notify:
+          success: true
+          failure: true
+
+  # ── PR / Development builds ───────────────────────────────────────────────────
+  pr-check:
+    name: PR Check
+    max_build_duration: 30
+    instance_type: linux_x2
+
+    environment:
+      flutter: 3.22.0
+      java: 17
+
+    triggering:
+      events:
+        - pull_request
+      branch_patterns:
+        - pattern: '*'
+          include: true
+
+    scripts:
+      - name: Install dependencies
+        script: flutter pub get
+
+      - name: Generate code
+        script: |
+          flutter pub run build_runner build \
+            --delete-conflicting-outputs
+
+      - name: Analyse
+        script: flutter analyze --no-fatal-infos
+
+      - name: Test
+        script: flutter test

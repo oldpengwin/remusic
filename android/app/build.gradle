@@ -1,0 +1,114 @@
+plugins {
+    id "com.android.application"
+    id "kotlin-android"
+    id "dev.flutter.flutter-gradle-plugin"
+}
+
+def local_properties = new Properties()
+def local_properties_file = rootProject.file("local.properties")
+if (local_properties_file.exists()) {
+    local_properties_file.withReader("UTF-8") { reader ->
+        local_properties.load(reader)
+    }
+}
+
+def flutter_version_code = local_properties.getProperty("flutter.versionCode")
+if (flutter_version_code == null) flutter_version_code = "1"
+
+def flutter_version_name = local_properties.getProperty("flutter.versionName")
+if (flutter_version_name == null) flutter_version_name = "1.0"
+
+def key_properties      = new Properties()
+def key_properties_file = rootProject.file("key.properties")
+def has_keystore        = key_properties_file.exists()
+
+if (has_keystore) {
+    key_properties_file.withReader("UTF-8") { reader ->
+        key_properties.load(reader)
+    }
+}
+
+android {
+    namespace    "com.remusic.app"
+    compileSdk   flutter.compileSdkVersion
+    ndkVersion   flutter.ndkVersion
+
+    compileOptions {
+        // Core library desugaring — required by flutter_local_notifications
+        coreLibraryDesugaringEnabled true
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+
+    sourceSets {
+        main.java.srcDirs += "src/main/kotlin"
+    }
+
+    defaultConfig {
+        applicationId  "com.remusic.app"
+        minSdkVersion flutter.minSdkVersion
+        targetSdk      flutter.targetSdkVersion
+        versionCode    flutter_version_code.toInteger()
+        versionName    flutter_version_name
+        multiDexEnabled true
+        manifestPlaceholders["appAuthRedirectScheme"] = "remusic"
+    }
+
+    signingConfigs {
+        release {
+            if (has_keystore) {
+                keyAlias      key_properties["keyAlias"]
+                keyPassword   key_properties["keyPassword"]
+                storeFile     file(key_properties["storeFile"])
+                storePassword key_properties["storePassword"]
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            applicationIdSuffix ".debug"
+            versionNameSuffix   "-debug"
+            debuggable          true
+        }
+        release {
+            signingConfig   signingConfigs.release
+            minifyEnabled   true
+            shrinkResources true
+            proguardFiles   getDefaultProguardFile("proguard-android-optimize.txt"),
+                            "proguard-rules.pro"
+        }
+        profile {
+            initWith debug
+        }
+    }
+
+    bundle {
+        language {
+            enableSplit = false
+        }
+    }
+
+    lint {
+        checkReleaseBuilds false
+        abortOnError       false
+    }
+}
+
+flutter {
+    source "../.."
+}
+
+dependencies {
+    // Core library desugaring — enables java.time APIs on API < 26
+    coreLibraryDesugaring "com.android.tools:desugar_jdk_libs:2.1.4"
+
+    implementation "androidx.multidex:multidex:2.0.1"
+    implementation "org.jetbrains.kotlin:kotlin-stdlib-jdk8:2.1.0"
+}
+
+

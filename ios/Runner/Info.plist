@@ -1,0 +1,233 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
+  "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+
+  <!-- ── Bundle identity ──────────────────────────────────────────────── -->
+  <key>CFBundleIdentifier</key>
+  <string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+
+  <key>CFBundleName</key>
+  <string>ReMusic</string>
+
+  <key>CFBundleDisplayName</key>
+  <string>ReMusic</string>
+
+  <key>CFBundleVersion</key>
+  <string>$(FLUTTER_BUILD_NUMBER)</string>
+
+  <key>CFBundleShortVersionString</key>
+  <string>$(FLUTTER_BUILD_NAME)</string>
+
+  <key>CFBundleExecutable</key>
+  <string>$(EXECUTABLE_NAME)</string>
+
+  <key>CFBundlePackageType</key>
+  <string>APPL</string>
+
+  <key>CFBundleSignature</key>
+  <string>????</string>
+
+  <key>CFBundleInfoDictionaryVersion</key>
+  <string>6.0</string>
+
+  <!-- ── iOS deployment ────────────────────────────────────────────────── -->
+  <key>MinimumOSVersion</key>
+  <string>15.0</string>
+
+  <!-- ── Orientation — portrait only ──────────────────────────────────── -->
+  <key>UISupportedInterfaceOrientations</key>
+  <array>
+    <string>UIInterfaceOrientationPortrait</string>
+    <string>UIInterfaceOrientationPortraitUpsideDown</string>
+  </array>
+
+  <key>UISupportedInterfaceOrientations~ipad</key>
+  <array>
+    <string>UIInterfaceOrientationPortrait</string>
+    <string>UIInterfaceOrientationPortraitUpsideDown</string>
+    <string>UIInterfaceOrientationLandscapeLeft</string>
+    <string>UIInterfaceOrientationLandscapeRight</string>
+  </array>
+
+  <!-- ── Status bar ────────────────────────────────────────────────────── -->
+  <key>UIViewControllerBasedStatusBarAppearance</key>
+  <false/>
+
+  <!-- ── Launch screen ─────────────────────────────────────────────────── -->
+  <key>UILaunchStoryboardName</key>
+  <string>LaunchScreen</string>
+
+  <!-- ── Main storyboard (Flutter uses this) ───────────────────────────── -->
+  <key>NSPrincipalClass</key>
+  <string>FlutterApplication</string>
+
+  <!-- ── Scene configuration (Flutter default) ────────────────────────── -->
+  <key>UIApplicationSceneManifest</key>
+  <dict>
+    <key>UIApplicationSupportsMultipleScenes</key>
+    <false/>
+    <key>UISceneConfigurations</key>
+    <dict/>
+  </dict>
+
+  <!-- ── Background modes ──────────────────────────────────────────────── -->
+  <!-- audio: ear bath ambient plays when app backgrounds -->
+  <key>UIBackgroundModes</key>
+  <array>
+    <string>audio</string>
+  </array>
+
+  <!-- ── URL schemes — OAuth redirect ─────────────────────────────────── -->
+  <key>CFBundleURLTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleTypeRole</key>
+      <string>Editor</string>
+      <key>CFBundleURLName</key>
+      <string>com.remusic.app</string>
+      <key>CFBundleURLSchemes</key>
+      <array>
+        <string>remusic</string>
+      </array>
+    </dict>
+  </array>
+
+  <!-- ── Queried URL schemes — allow launching Spotify ─────────────────── -->
+  <key>LSApplicationQueriesSchemes</key>
+  <array>
+    <string>spotify</string>
+    <string>mailto</string>
+  </array>
+
+  <!-- ── ATT usage description ─────────────────────────────────────────── -->
+  <!-- Required by iOS 14.5+ before showing the ATT prompt -->
+  <key>NSUserTrackingUsageDescription</key>
+  <string>Your data will be used to deliver personalised ads during palette cleansers.</string>
+
+  <!-- ── Apple Music / MusicKit ────────────────────────────────────────── -->
+  <key>NSAppleMusicUsageDescription</key>
+  <string>ReMusic needs access to your Apple Music library to show you songs to keep or delete.</string>
+
+  <!-- ── AdMob App ID ───────────────────────────────────────────────────── -->
+  <!-- Replace with your real AdMob App ID from admob.google.com          -->
+  <!-- Format: ca-app-pub-XXXXXXXXXXXXXXXX~XXXXXXXXXX                     -->
+  <key>GADApplicationIdentifier</key>
+  <string>ca-app-pub-4883312215486515~3747517391</string>
+
+  <!-- ── SKAdNetwork IDs — required for AdMob attribution ─────────────── -->
+  <key>SKAdNetworkItems</key>
+  <array>
+    <!-- Google AdMob -->
+    <dict>
+      <key>SKAdNetworkIdentifier</key>
+      <string>cstr6suwn9.skadnetwork</string>
+    </dict>
+    <!-- Google additional networks -->
+    <dict>
+      <key>SKAdNetworkIdentifier</key>
+      <string>4fzdc2evr5.skadnetwork</string>
+    </dict>
+    <dict>
+      <key>SKAdNetworkIdentifier</key>
+      <string>2fnua5tdw4.skadnetwork</string>
+    </dict>
+    <dict>
+      <key>SKAdNetworkIdentifier</key>
+      <string>ydx93a7ass.skadnetwork</string>
+    </dict>
+    <dict>
+      <key>SKAdNetworkIdentifier</key>
+      <string>5a6flpkh64.skadnetwork</string>
+    </dict>
+    <dict>
+      <key>SKAdNetworkIdentifier</key>
+      <string>p78axxw29g.skadnetwork</string>
+    </dict>
+    <dict>
+      <key>SKAdNetworkIdentifier</key>
+      <string>v72qych5uu.skadnetwork</string>
+    </dict>
+    <dict>
+      <key>SKAdNetworkIdentifier</key>
+      <string>ludvb6sc7e.skadnetwork</string>
+    </dict>
+    <dict>
+      <key>SKAdNetworkIdentifier</key>
+      <string>6g9af3uyq4.skadnetwork</string>
+    </dict>
+    <dict>
+      <key>SKAdNetworkIdentifier</key>
+      <string>t38b2kh725.skadnetwork</string>
+    </dict>
+    <dict>
+      <key>SKAdNetworkIdentifier</key>
+      <string>7ug5zh24hu.skadnetwork</string>
+    </dict>
+    <dict>
+      <key>SKAdNetworkIdentifier</key>
+      <string>9rd848q2bq.skadnetwork</string>
+    </dict>
+    <dict>
+      <key>SKAdNetworkIdentifier</key>
+      <string>n6fk4nfna4.skadnetwork</string>
+    </dict>
+    <dict>
+      <key>SKAdNetworkIdentifier</key>
+      <string>kbd757ywx3.skadnetwork</string>
+    </dict>
+    <dict>
+      <key>SKAdNetworkIdentifier</key>
+      <string>9t245vhmpl.skadnetwork</string>
+    </dict>
+    <dict>
+      <key>SKAdNetworkIdentifier</key>
+      <string>2u9pt9hc89.skadnetwork</string>
+    </dict>
+    <dict>
+      <key>SKAdNetworkIdentifier</key>
+      <string>8s468mfl3y.skadnetwork</string>
+    </dict>
+    <dict>
+      <key>SKAdNetworkIdentifier</key>
+      <string>av6w8kgt66.skadnetwork</string>
+    </dict>
+    <dict>
+      <key>SKAdNetworkIdentifier</key>
+      <string>klf5c3l5u5.skadnetwork</string>
+    </dict>
+    <dict>
+      <key>SKAdNetworkIdentifier</key>
+      <string>ppxm28t8ap.skadnetwork</string>
+    </dict>
+  </array>
+
+  <!-- ── Encryption compliance ─────────────────────────────────────────── -->
+  <!-- Standard OS encryption only (HTTPS + Keychain) — EAR99 exemption   -->
+  <key>ITSAppUsesNonExemptEncryption</key>
+  <false/>
+
+  <!-- ── App Transport Security ────────────────────────────────────────── -->
+  <!-- Allow HTTPS only. No ATS exceptions needed. -->
+  <key>NSAppTransportSecurity</key>
+  <dict>
+    <key>NSAllowsArbitraryLoads</key>
+    <false/>
+  </dict>
+
+  <!-- ── Fonts bundled in app ───────────────────────────────────────────── -->
+  <key>UIAppFonts</key>
+  <array>
+    <string>monomakh_regular.ttf</string>
+  </array>
+
+  <!-- ── Flutter engine ────────────────────────────────────────────────── -->
+  <key>CADisableMinimumFrameDurationOnPhone</key>
+  <true/>
+
+  <key>UIApplicationSupportsIndirectInputEvents</key>
+  <true/>
+
+</dict>
+</plist>

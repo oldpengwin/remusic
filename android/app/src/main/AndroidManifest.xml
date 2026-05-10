@@ -1,0 +1,118 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest
+  xmlns:android="http://schemas.android.com/apk/res/android"
+  package="com.remusic.app">
+
+  <!-- ── Permissions ───────────────────────────────────────────────────── -->
+
+  <!-- Network access — Spotify API, Last.fm API, Musicae API, AdMob      -->
+  <uses-permission android:name="android.permission.INTERNET"/>
+
+  <!-- Vibration — haptic feedback on swipe decisions                      -->
+  <uses-permission android:name="android.permission.VIBRATE"/>
+
+  <!-- Post notifications — Android 13+ requires explicit permission       -->
+  <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+
+  <!-- In-app billing — Google Play Billing for the one-time purchase      -->
+  <uses-permission android:name="com.android.vending.BILLING"/>
+
+  <!-- Receive boot completed — reschedule local notifications after reboot -->
+  <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+
+  <!-- Schedule exact alarms — for precise notification timing (API 31+)   -->
+  <!-- Only needed if using exact alarm scheduling in NotificationService   -->
+  <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"
+    android:maxSdkVersion="32"/>
+
+  <!-- Wake lock — prevents CPU sleep during audio playback                 -->
+  <uses-permission android:name="android.permission.WAKE_LOCK"/>
+
+  <!-- ── Application ───────────────────────────────────────────────────── -->
+  <application
+    android:label="ReMusic"
+    android:name="${applicationName}"
+    android:icon="@mipmap/ic_launcher"
+    android:roundIcon="@mipmap/ic_launcher_round"
+    android:allowBackup="false"
+    android:fullBackupContent="false"
+    android:dataExtractionRules="@xml/data_extraction_rules"
+    android:enableOnBackInvokedCallback="true"
+    android:requestLegacyExternalStorage="false"
+    android:hardwareAccelerated="true"
+    android:networkSecurityConfig="@xml/network_security_config">
+
+    <!-- ── Main activity ─────────────────────────────────────────────── -->
+    <activity
+      android:name=".MainActivity"
+      android:exported="true"
+      android:launchMode="singleTop"
+      android:taskAffinity=""
+      android:theme="@style/LaunchTheme"
+      android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
+      android:hardwareAccelerated="true"
+      android:windowSoftInputMode="adjustResize"
+      android:screenOrientation="portrait">
+
+      <!-- Flutter default intent filter -->
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN"/>
+        <category android:name="android.intent.category.LAUNCHER"/>
+      </intent-filter>
+
+      <!-- ── OAuth deep link intent filter ──────────────────────────── -->
+      <!-- Catches remusic://callback after Spotify OAuth redirect       -->
+      <intent-filter android:autoVerify="false">
+        <action android:name="android.intent.action.VIEW"/>
+        <category android:name="android.intent.category.DEFAULT"/>
+        <category android:name="android.intent.category.BROWSABLE"/>
+        <data
+          android:scheme="remusic"
+          android:host="callback"/>
+      </intent-filter>
+
+    </activity>
+
+    <!-- ── Flutter engine ─────────────────────────────────────────────── -->
+    <meta-data
+      android:name="flutterEmbedding"
+      android:value="2"/>
+
+    <!-- ── AdMob App ID ───────────────────────────────────────────────── -->
+    <!-- Replace with your real AdMob App ID from admob.google.com        -->
+    <!-- Format: ca-app-pub-XXXXXXXXXXXXXXXX~XXXXXXXXXX                   -->
+    <!-- Test App ID used here — safe for development only                -->
+    <meta-data
+      android:name="com.google.android.gms.ads.APPLICATION_ID"
+      android:value="ca-app-pub-4883312215486515~9548532628"/>
+
+    <!-- Opt out of AdMob auto-init — we init manually in main.dart       -->
+    <meta-data
+      android:name="com.google.android.gms.ads.DELAY_APP_MEASUREMENT_INIT"
+      android:value="true"/>
+
+    <!-- ── Google Play Billing ────────────────────────────────────────── -->
+    <!-- Automatically handled by the in_app_purchase plugin              -->
+
+    <!-- ── Notification boot receiver ────────────────────────────────── -->
+    <!-- Reschedules notifications after device reboot                    -->
+    <receiver
+      android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver"
+      android:exported="false"
+      android:enabled="true">
+      <intent-filter>
+        <action android:name="android.intent.action.BOOT_COMPLETED"/>
+        <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+        <action android:name="android.intent.action.QUICKBOOT_POWERON"/>
+      </intent-filter>
+    </receiver>
+
+    <!-- ── Notification broadcast receiver ───────────────────────────── -->
+    <receiver
+      android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver"
+      android:exported="false"
+      android:enabled="true"/>
+
+  </application>
+
+</manifest>

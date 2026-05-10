@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
+  "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+
+  <!-- ── MusicKit ──────────────────────────────────────────────────────── -->
+  <!-- Request in App Store Connect → Capabilities before submitting.     -->
+  <!-- Apple reviews this entitlement — explain use case in review notes. -->
+  <key>com.apple.developer.musickit</key>
+  <true/>
+
+  <!-- ── In-App Purchases ──────────────────────────────────────────────── -->
+  <!-- Enabled automatically when you add an IAP product in              -->
+  <!-- App Store Connect. StoreKit 2 requires no extra entitlement.      -->
+
+  <!-- ── Push Notifications ────────────────────────────────────────────── -->
+  <!-- Local notifications only — no remote push server needed.          -->
+  <!-- This is automatically included when you enable Push Notifications  -->
+  <!-- capability in Xcode. Included here for completeness.              -->
+  <key>aps-environment</key>
+  <string>development</string>
+  <!-- Change to 'production' before App Store submission via Xcode.     -->
+
+  <!-- ── Keychain access groups ────────────────────────────────────────── -->
+  <!-- flutter_secure_storage uses the default access group.             -->
+  <!-- Explicit group allows sharing between app + future extensions.    -->
+  <key>keychain-access-groups</key>
+  <array>
+    <string>$(AppIdentifierPrefix)com.remusic.app</string>
+  </array>
+
+  <!-- ── Associated Domains ────────────────────────────────────────────── -->
+  <!-- Required if you add Universal Links in future (e.g. remusic.app). -->
+  <!-- Leave commented out until a domain is configured.                 -->
+  <!--
+  <key>com.apple.developer.associated-domains</key>
+  <array>
+    <string>applinks:remusic.app</string>
+  </array>
+  -->
+
+</dict>
+</plist>

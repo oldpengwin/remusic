@@ -1,0 +1,239 @@
+import 'dart:io';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+
+import '../models/song_model.dart';
+
+// Apple Music / MusicKit integration via a Flutter Method Channel.
+//
+// Channel name: com.remusic.app/musickit
+// Native implementation: ios/Runner/MusicKitBridge.swift
+//
+// The channel is iOS-only. On Android all methods return empty results
+// or false — no crash, no exception.
+//
+// fetchLibrary():
+//   Uses MusicLibraryRequest<Song> with pagination — fetches the full
+//   library regardless of size by looping until hasNextBatch == false.
+//   Returns MusicKit Song items mapped to our dictionary shape.
+//
+// fetchDownloadedOnly():
+//   Uses MPMediaQuery.songs() filtered by isCloudItem == false.
+//   Returns tracks whose audio file is physically on the device.
+//   IDs are MPMediaItem.persistentID (UInt64 as String) — stored in
+//   apple_music_id; spotify_id is set to the same value for DB keying.
+//   These songs will not have preview URLs (MPMediaItem has no preview).
+//
+// addToPlaylist():
+//   iOS 16+: MusicLibrary.shared.createPlaylist / add(_:to:)
+//   iOS 15:  returns false gracefully — local deletion still recorded.
+//
+// playPreview():
+//   AVPlayer via native bridge — plays the 30s preview URL from MusicKit.
+
+class AppleMusicService {
+  AppleMusicService._();
+  static final AppleMusicService instance = AppleMusicService._();
+
+  static const MethodChannel _channel = MethodChannel('com.remusic.app/musickit');
+
+  // ── Authorisation ─────────────────────────────────────────────────────────
+
+  Future<AppleMusicAuthStatus> request_authorisation() async {
+    if (!Platform.isIOS) return AppleMusicAuthStatus.not_available;
+    try {
+      final result = await _channel.invokeMethod<String>('requestAuthorization');
+      return _parse_status(result ?? 'denied');
+    } on PlatformException catch (e) {
+      debugPrint('MusicKit authorisation error: ${e.message}');
+      return AppleMusicAuthStatus.denied;
+    }
+  }
+
+  Future<AppleMusicAuthStatus> get_authorisation_status() async {
+    if (!Platform.isIOS) return AppleMusicAuthStatus.not_available;
+    try {
+      final result = await _channel.invokeMethod<String>('getAuthorizationStatus');
+      return _parse_status(result ?? 'notDetermined');
+    } on PlatformException catch (e) {
+      debugPrint('MusicKit status check error: ${e.message}');
+      return AppleMusicAuthStatus.not_determined;
+    }
+  }
+
+  // ── Library fetch ─────────────────────────────────────────────────────────
+
+  Future<List<SongModel>> fetch_library() async {
+    if (!Platform.isIOS) return [];
+    try {
+      final result = await _channel.invokeMethod<List<dynamic>>('fetchLibrary');
+      if (result == null) return [];
+      return result
+          .cast<Map<dynamic, dynamic>>()
+          .map(_map_track)
+          .whereType<SongModel>()
+          .toList();
+    } on PlatformException catch (e) {
+      debugPrint('MusicKit fetch library error: ${e.message}');
+      return [];
+    }
+  }
+
+  Future<List<SongModel>> fetch_downloaded_only() async {
+    if (!Platform.isIOS) return [];
+    try {
+      final result =
+          await _channel.invokeMethod<List<dynamic>>('fetchDownloadedOnly');
+      if (result == null) return [];
+      return result
+          .cast<Map<dynamic, dynamic>>()
+          .map(_map_track)
+          .whereType<SongModel>()
+          .toList();
+    } on PlatformException catch (e) {
+      debugPrint('MusicKit fetch downloaded error: ${e.message}');
+      return [];
+    }
+  }
+
+  // ── Playlist management ────────────────────────────────────────────────────
+
+  Future<bool> add_to_playlist({
+    required String track_id,
+    required String playlist_name,
+    String? playlist_description,
+  }) async {
+    if (!Platform.isIOS) return false;
+    try {
+      final result = await _channel.invokeMethod<bool>('addToPlaylist', {
+        'trackId':             track_id,
+        'playlistName':        playlist_name,
+        'playlistDescription': playlist_description ?? '',
+      });
+      return result ?? false;
+    } on PlatformException catch (e) {
+      debugPrint('MusicKit add to playlist error: ${e.message}');
+      return false;
+    }
+  }
+
+  // ── Preview playback ──────────────────────────────────────────────────────
+
+  Future<void> play_preview(String preview_url) async {
+    if (!Platform.isIOS) return;
+    try {
+      await _channel.invokeMethod('playPreview', {'url': preview_url});
+    } on PlatformException catch (e) {
+      debugPrint('MusicKit play preview error: ${e.message}');
+    }
+  }
+
+  Future<void> stop_preview() async {
+    if (!Platform.isIOS) return;
+    try {
+      await _channel.invokeMethod('stopPreview');
+    } on PlatformException catch (e) {
+      debugPrint('MusicKit stop preview error: ${e.message}');
+    }
+  }
+
+  // ── Model mapping ─────────────────────────────────────────────────────────
+
+  // Maps the shared dictionary shape returned by both fetchLibrary and
+  // fetchDownloadedOnly into a SongModel.
+  //
+  // "id" field:
+  //   fetchLibrary       → MusicKit song.id.rawValue (UUID string)
+  //   fetchDownloadedOnly → MPMediaItem.persistentID as String (UInt64)
+  //
+  // Both are stored as apple_music_id. spotify_id is set to the same value
+  // so the songs table primary key stays unique across services.
+  // source_service = 'apple_music' so the repository routes playlist ops
+  // back through this service.
+  //
+  // sizeBytes:
+  //   MusicKit does not expose file size. MPMediaItem does not either via
+  //   the public API. We estimate from duration: ~1 MB/min for AAC 256kbps.
+
+  SongModel? _map_track(Map<dynamic, dynamic> raw) {
+    try {
+      final id    = raw['id']    as String?;
+      final title = raw['title'] as String?;
+      if (id == null || title == null || title.trim().isEmpty) return null;
+
+      final artist      = raw['artist']     as String? ?? 'Unknown Artist';
+      final album       = raw['album']      as String?;
+      final album_art   = raw['albumArtUrl']as String?;
+      final duration_ms = raw['durationMs'] as int?;
+      final preview_url = raw['previewUrl'] as String?;
+      final play_count  = raw['playCount']  as int?  ?? 0;
+      final isrc        = raw['isrc']       as String?;
+
+      // Size estimation: MusicKit/MPMediaItem don't expose file size.
+      // 256 kbps AAC ≈ 1.92 MB/min. We use 1.0 MB/min as conservative estimate.
+      final size_bytes = raw['sizeBytes'] as int?;
+      final size_mb    = size_bytes != null
+          ? size_bytes / (1024 * 1024)
+          : (duration_ms != null ? (duration_ms / 60000) * 1.0 : 4.0);
+
+      int? last_played_ts;
+      final last_played_str = raw['lastPlayedDate'] as String?;
+      if (last_played_str != null && last_played_str.isNotEmpty) {
+        try {
+          last_played_ts = DateTime.parse(last_played_str).millisecondsSinceEpoch;
+        } catch (_) {}
+      }
+
+      int  days_saved  = 0;
+      int? added_at_ts;
+      final added_str = raw['dateAdded'] as String?;
+      if (added_str != null && added_str.isNotEmpty) {
+        try {
+          final added  = DateTime.parse(added_str);
+          days_saved   = DateTime.now().difference(added).inDays;
+          added_at_ts  = added.millisecondsSinceEpoch;
+        } catch (_) {}
+      }
+
+      return SongModel(
+        spotify_id:     id,           // used as PK in songs table
+        title:          title,
+        artist:         artist,
+        album:          album,
+        album_art_url:  album_art,
+        duration_ms:    duration_ms,
+        preview_url:    preview_url,
+        days_saved:     days_saved,
+        play_count:     play_count,
+        last_played_ts: last_played_ts,
+        size_mb:        size_mb,
+        source_service: 'apple_music',
+        apple_music_id: id,
+        isrc:           isrc,
+        added_at_ts:    added_at_ts,
+      );
+    } catch (e) {
+      debugPrint('Apple Music track mapping error: $e');
+      return null;
+    }
+  }
+
+  // ── Status parsing ────────────────────────────────────────────────────────
+
+  AppleMusicAuthStatus _parse_status(String s) {
+    switch (s) {
+      case 'authorized':    return AppleMusicAuthStatus.authorized;
+      case 'denied':        return AppleMusicAuthStatus.denied;
+      case 'restricted':    return AppleMusicAuthStatus.restricted;
+      default:              return AppleMusicAuthStatus.not_determined;
+    }
+  }
+}
+
+enum AppleMusicAuthStatus {
+  authorized,
+  denied,
+  restricted,
+  not_determined,
+  not_available,
+}
