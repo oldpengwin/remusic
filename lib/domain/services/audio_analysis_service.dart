@@ -70,6 +70,24 @@ class AudioAnalysisService {
     }
   }
 
+
+  /// Plays a preview directly from a URL — used by the Discover tab
+  /// where recommendations are RecSongModel, not SongModel.
+  Future<bool> play_preview_url(String url) async {
+    if (url.isEmpty) return false;
+    try {
+      await stop_preview();
+      await _preview_player.setUrl(url);
+      await _preview_player.play();
+      _preview_playing = true;
+      return true;
+    } catch (e) {
+      debugPrint('Preview URL playback error: $e');
+      _preview_playing = false;
+      return false;
+    }
+  }
+
   Future<void> stop_preview() async {
     if (_preview_playing) {
       await _preview_player.stop();
@@ -347,7 +365,7 @@ class AudioAnalysisService {
   // — they will be filled if an AcousticBrainz row exists for the same track.
   // source_priority = 2 so Essentia data supersedes both AB (0) and packets (1).
 
-  AudioFeaturesModel? map_essentia_result(
+  AudioFeaturesModel? _map_essentia_result(
     String               spotify_id,
     Map<String, dynamic> result,
   ) {

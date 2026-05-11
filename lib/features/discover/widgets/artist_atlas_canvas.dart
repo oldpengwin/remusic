@@ -11,8 +11,9 @@ import '../../../domain/services/atlas_layout_service.dart';
 // Renders nodes (artists), edges (similarity), user dot, and trail
 // using CustomPaint — zero widget rebuilds per frame during animation.
 //
-// The user dot pulses using a single AnimationController.
-// Layout recomputes when taste vector or weights change (not per frame).
+// Layout uses compute_sync() on every AnimatedBuilder frame (fast, cached)
+// and triggers warm_artist_cache() / compute_async() when taste or weights
+// change so the artist dataset stays current without blocking the UI.
 
 class ArtistAtlasCanvas extends StatefulWidget {
   final TasteVectorModel       taste;
@@ -38,6 +39,23 @@ class _ArtistAtlasCanvasState extends State<ArtistAtlasCanvas>
     vsync:    this,
     duration: const Duration(milliseconds: 2000),
   )..repeat(reverse: true);
+
+  @override
+  void initState() {
+    super.initState();
+    // Pre-warm artist cache on first render
+    AtlasLayoutService.instance.warm_artist_cache();
+  }
+
+  @override
+  void didUpdateWidget(ArtistAtlasCanvas old) {
+    super.didUpdateWidget(old);
+    // When taste or weights change, trigger an async artist cache refresh
+    // so the next compute_sync frame picks up updated node data.
+    if (old.taste != widget.taste || old.weights != widget.weights) {
+      AtlasLayoutService.instance.warm_artist_cache();
+    }
+  }
 
   @override
   void dispose() {
@@ -80,7 +98,6 @@ class _ArtistAtlasCanvasState extends State<ArtistAtlasCanvas>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Title
           Text(
             AppStrings.atlas_title,
             style: TextStyle(
@@ -103,13 +120,10 @@ class _ArtistAtlasCanvasState extends State<ArtistAtlasCanvas>
             ),
           ),
 
-          // Legend
           const SizedBox(height: 8),
           _AtlasLegend(),
-
           const SizedBox(height: 12),
 
-          // Canvas
           ClipRRect(
             borderRadius: BorderRadius.circular(12),
             child: Container(
@@ -121,26 +135,31 @@ class _ArtistAtlasCanvasState extends State<ArtistAtlasCanvas>
                     constraints.maxWidth,
                     AppDimensions.atlas_canvas_height,
                   );
-                  final layout = AtlasLayoutService.instance.compute(
-                    taste:       widget.taste,
-                    weights:     widget.weights,
-                    trail:       widget.trail,
-                    node_colors: _node_colors(context),
-                    canvas_size: size,
-                  );
 
                   return AnimatedBuilder(
                     animation: _pulse_ctrl,
-                    builder: (_, __) => CustomPaint(
-                      size:    size,
-                      painter: _AtlasPainter(
-                        layout:      layout,
-                        pulse_value: _pulse_ctrl.value,
-                        user_color:  AppColors.accent(context),
-                        edge_color:  AppColors.text4(context),
-                        label_color: AppColors.text4(context),
-                      ),
-                    ),
+                    builder: (_, __) {
+                      // compute_sync uses the in-memory artist cache — fast,
+                      // never blocks. warm_artist_cache() refreshes it async.
+                      final layout = AtlasLayoutService.instance.compute_sync(
+                        taste:       widget.taste,
+                        weights:     widget.weights,
+                        trail:       widget.trail,
+                        node_colors: _node_colors(context),
+                        canvas_size: size,
+                      );
+
+                      return CustomPaint(
+                        size:    size,
+                        painter: _AtlasPainter(
+                          layout:      layout,
+                          pulse_value: _pulse_ctrl.value,
+                          user_color:  AppColors.accent(context),
+                          edge_color:  AppColors.text4(context),
+                          label_color: AppColors.text4(context),
+                        ),
+                      );
+                    },
                   );
                 },
               ),
@@ -148,13 +167,8 @@ class _ArtistAtlasCanvasState extends State<ArtistAtlasCanvas>
           ),
 
           const SizedBox(height: 10),
-
-          // Source indicator
           _SourceIndicator(is_online: widget.is_online),
-
           const SizedBox(height: 16),
-
-          // How it works
           _HowItWorks(),
         ],
       ),
@@ -166,7 +180,7 @@ class _ArtistAtlasCanvasState extends State<ArtistAtlasCanvas>
 
 class _AtlasPainter extends CustomPainter {
   final AtlasLayout layout;
-  final double      pulse_value; // 0.0–1.0 for user dot glow
+  final double      pulse_value;
   final Color       user_color;
   final Color       edge_color;
   final Color       label_color;
@@ -195,7 +209,7 @@ class _AtlasPainter extends CustomPainter {
       canvas.drawCircle(dot.position, dot.size / 2, trail_paint);
     }
 
-    // 3. Artist nodes
+    // 3. Artist nodes + labels
     final node_paint  = Paint()..style = PaintingStyle.fill;
     final label_paint = TextPainter(textDirection: TextDirection.ltr);
 
@@ -203,7 +217,6 @@ class _AtlasPainter extends CustomPainter {
       node_paint.color = node.color.withOpacity(0.70);
       canvas.drawCircle(node.offset, node.size / 2, node_paint);
 
-      // Label below node
       label_paint.text = TextSpan(
         text: node.name,
         style: TextStyle(
@@ -223,22 +236,18 @@ class _AtlasPainter extends CustomPainter {
     }
 
     // 4. User dot with pulse glow
-    final glow_radius = AppDimensions.atlas_you_size / 2 +
-        4 + pulse_value * 5;
-    final glow_paint = Paint()
-      ..style  = PaintingStyle.fill
-      ..color  = user_color.withOpacity(0.15 + pulse_value * 0.25)
+    final glow_radius = AppDimensions.atlas_you_size / 2 + 4 + pulse_value * 5;
+    final glow_paint  = Paint()
+      ..style      = PaintingStyle.fill
+      ..color      = user_color.withOpacity(0.15 + pulse_value * 0.25)
       ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6);
     canvas.drawCircle(layout.user_pos, glow_radius, glow_paint);
 
-    // White border
     final border_paint = Paint()
       ..style       = PaintingStyle.stroke
       ..color       = Colors.white
       ..strokeWidth = 2;
-    final dot_paint = Paint()
-      ..style = PaintingStyle.fill
-      ..color = user_color;
+    final dot_paint = Paint()..style = PaintingStyle.fill..color = user_color;
 
     canvas.drawCircle(layout.user_pos, AppDimensions.atlas_you_size / 2, dot_paint);
     canvas.drawCircle(layout.user_pos, AppDimensions.atlas_you_size / 2, border_paint);
@@ -257,21 +266,11 @@ class _AtlasLegend extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        _LegendItem(
-          color:   AppColors.accent(context),
-          label:   AppStrings.atlas_you,
-          bordered: true,
-        ),
+        _LegendItem(color: AppColors.accent(context), label: AppStrings.atlas_you, bordered: true),
         const SizedBox(width: 16),
-        _LegendItem(
-          color:   AppColors.accent(context).withOpacity(0.4),
-          label:   AppStrings.atlas_trail,
-        ),
+        _LegendItem(color: AppColors.accent(context).withOpacity(0.4), label: AppStrings.atlas_trail),
         const SizedBox(width: 16),
-        _LegendItem(
-          color:   AppColors.text4(context),
-          label:   AppStrings.atlas_artists,
-        ),
+        _LegendItem(color: AppColors.text4(context), label: AppStrings.atlas_artists),
       ],
     );
   }
@@ -282,11 +281,7 @@ class _LegendItem extends StatelessWidget {
   final String label;
   final bool   bordered;
 
-  const _LegendItem({
-    required this.color,
-    required this.label,
-    this.bordered = false,
-  });
+  const _LegendItem({required this.color, required this.label, this.bordered = false});
 
   @override
   Widget build(BuildContext context) {
@@ -299,20 +294,12 @@ class _LegendItem extends StatelessWidget {
           decoration: BoxDecoration(
             color:  color,
             shape:  BoxShape.circle,
-            border: bordered
-                ? Border.all(color: Colors.white, width: 1.5)
-                : null,
+            border: bordered ? Border.all(color: Colors.white, width: 1.5) : null,
           ),
         ),
         const SizedBox(width: 4),
-        Text(
-          label,
-          style: TextStyle(
-            fontFamily: 'Monomakh',
-            fontSize:   11,
-            color:      AppColors.text4(context),
-          ),
-        ),
+        Text(label,
+            style: TextStyle(fontFamily: 'Monomakh', fontSize: 11, color: AppColors.text4(context))),
       ],
     );
   }
@@ -338,44 +325,24 @@ class _SourceIndicator extends StatelessWidget {
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                AppStrings.atlas_source_label,
-                style: TextStyle(
-                  fontFamily:  'Monomakh',
-                  fontSize:    12,
-                  fontWeight:  FontWeight.w500,
-                  color:       AppColors.text2(context),
-                ),
-              ),
+              Text(AppStrings.atlas_source_label,
+                  style: TextStyle(fontFamily: 'Monomakh', fontSize: 12,
+                      fontWeight: FontWeight.w500, color: AppColors.text2(context))),
               const SizedBox(height: 2),
-              Text(
-                AppStrings.atlas_source_sub,
-                style: TextStyle(
-                  fontFamily: 'Monomakh',
-                  fontSize:   11,
-                  color:      AppColors.text4(context),
-                ),
-              ),
+              Text(AppStrings.atlas_source_sub,
+                  style: TextStyle(fontFamily: 'Monomakh', fontSize: 11, color: AppColors.text4(context))),
             ],
           ),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
             decoration: BoxDecoration(
-              color:        is_online
-                  ? AppColors.keep_green(context)
-                  : AppColors.text4(context),
+              color:        is_online ? AppColors.keep_green(context) : AppColors.text4(context),
               borderRadius: BorderRadius.circular(6),
             ),
             child: Text(
-              is_online
-                  ? AppStrings.atlas_status_online
-                  : AppStrings.atlas_status_offline,
-              style: const TextStyle(
-                fontFamily:  'Monomakh',
-                fontSize:    11,
-                color:       Colors.white,
-                fontWeight:  FontWeight.w500,
-              ),
+              is_online ? AppStrings.atlas_status_online : AppStrings.atlas_status_offline,
+              style: const TextStyle(fontFamily: 'Monomakh', fontSize: 11,
+                  color: Colors.white, fontWeight: FontWeight.w500),
             ),
           ),
         ],
@@ -399,35 +366,19 @@ class _HowItWorks extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(
-            Icons.lightbulb_outline_rounded,
-            size:  18,
-            color: AppColors.accent(context),
-          ),
+          Icon(Icons.lightbulb_outline_rounded, size: 18, color: AppColors.accent(context)),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  AppStrings.how_title,
-                  style: TextStyle(
-                    fontFamily:  'Monomakh',
-                    fontSize:    14,
-                    fontWeight:  FontWeight.w500,
-                    color:       AppColors.text2(context),
-                  ),
-                ),
+                Text(AppStrings.how_title,
+                    style: TextStyle(fontFamily: 'Monomakh', fontSize: 14,
+                        fontWeight: FontWeight.w500, color: AppColors.text2(context))),
                 const SizedBox(height: 6),
-                Text(
-                  AppStrings.how_body,
-                  style: TextStyle(
-                    fontFamily: 'Monomakh',
-                    fontSize:   14,
-                    color:      AppColors.text3(context),
-                    height:     1.7,
-                  ),
-                ),
+                Text(AppStrings.how_body,
+                    style: TextStyle(fontFamily: 'Monomakh', fontSize: 14,
+                        color: AppColors.text3(context), height: 1.7)),
               ],
             ),
           ),

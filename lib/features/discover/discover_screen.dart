@@ -6,6 +6,7 @@ import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_dimensions.dart';
 import '../../core/constants/app_strings.dart';
 import '../../core/router/app_router.dart';
+import '../../domain/services/audio_analysis_service.dart';
 import '../../shared/widgets/remusic_logo.dart';
 import '../../shared/widgets/remusic_button.dart';
 import 'discover_view_model.dart';
@@ -25,7 +26,6 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
   @override
   void initState() {
     super.initState();
-    // Refresh taste vector when tab is opened
     WidgetsBinding.instance.addPostFrameCallback((_) {
       ref.read(discover_view_model_provider.notifier).refresh_taste();
     });
@@ -42,10 +42,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
         error:   (e, _) => Center(
           child: Text(
             'Unable to load discover: $e',
-            style: TextStyle(
-              fontFamily: 'Monomakh',
-              color:      AppColors.text1(context),
-            ),
+            style: TextStyle(fontFamily: 'Monomakh', color: AppColors.text1(context)),
           ),
         ),
         data: (state) => _build_content(context, state),
@@ -58,7 +55,6 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
 
     return CustomScrollView(
       slivers: [
-        // ── Header ──────────────────────────────────────────────────────────
         SliverToBoxAdapter(
           child: SafeArea(
             bottom: false,
@@ -70,10 +66,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const RemusicLogo(
-                    size:          LogoSize.small,
-                    show_wordmark: true,
-                  ),
+                  const RemusicLogo(size: LogoSize.small, show_wordmark: true),
                   RemusicIconButton(
                     icon:            Icons.tune_rounded,
                     on_tap:          () => context.push(AppRoutes.settings),
@@ -85,12 +78,9 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
           ),
         ),
 
-        // ── Title ────────────────────────────────────────────────────────────
         SliverToBoxAdapter(
           child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppDimensions.screen_h_padding,
-            ),
+            padding: const EdgeInsets.symmetric(horizontal: AppDimensions.screen_h_padding),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -120,27 +110,21 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
           ),
         ),
 
-        // ── Taste profile card ────────────────────────────────────────────
         SliverToBoxAdapter(
           child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppDimensions.screen_h_padding,
-            ),
+            padding: const EdgeInsets.symmetric(horizontal: AppDimensions.screen_h_padding),
             child: TasteProfileCard(taste: state.taste),
           ),
         ),
 
         const SliverToBoxAdapter(child: SizedBox(height: 16)),
 
-        // ── Weight sliders ────────────────────────────────────────────────
         SliverToBoxAdapter(
           child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppDimensions.screen_h_padding,
-            ),
+            padding: const EdgeInsets.symmetric(horizontal: AppDimensions.screen_h_padding),
             child: WeightSliders(
-              weights:          state.weights,
-              on_weight_changed:(dim, val) =>
+              weights:           state.weights,
+              on_weight_changed: (dim, val) =>
                   vm.update_weight(dimension: dim, value: val),
             ),
           ),
@@ -148,12 +132,9 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
 
         const SliverToBoxAdapter(child: SizedBox(height: 16)),
 
-        // ── Recommendations ───────────────────────────────────────────────
         SliverToBoxAdapter(
           child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppDimensions.screen_h_padding,
-            ),
+            padding: const EdgeInsets.symmetric(horizontal: AppDimensions.screen_h_padding),
             child: Text(
               AppStrings.rec_title,
               style: TextStyle(
@@ -180,9 +161,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
         else if (state.recommendations.isEmpty)
           SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppDimensions.screen_h_padding,
-              ),
+              padding: const EdgeInsets.symmetric(horizontal: AppDimensions.screen_h_padding),
               child: Text(
                 'Keep some songs on the Clear tab to unlock recommendations.',
                 style: TextStyle(
@@ -196,18 +175,20 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
           )
         else
           SliverPadding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppDimensions.screen_h_padding,
-            ),
+            padding: const EdgeInsets.symmetric(horizontal: AppDimensions.screen_h_padding),
             sliver: SliverList(
               delegate: SliverChildBuilderDelegate(
-                (_, i) => RecSongRow(
-                  rec:     state.recommendations[i],
-                  on_play: () {/* preview playback via AudioAnalysisService */},
-                  on_add:  () => vm.add_to_found_playlist(
-                    state.recommendations[i],
-                  ),
-                ),
+                (_, i) {
+                  final rec = state.recommendations[i];
+                  return RecSongRow(
+                    rec:     rec,
+                    on_play: rec.preview_url != null
+                        ? () => AudioAnalysisService.instance
+                            .play_preview_url(rec.preview_url!)
+                        : null,
+                    on_add:  () => vm.add_to_found_playlist(rec),
+                  );
+                },
                 childCount: state.recommendations.length,
               ),
             ),
@@ -215,12 +196,9 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
 
         const SliverToBoxAdapter(child: SizedBox(height: 16)),
 
-        // ── Artist Connection Atlas ───────────────────────────────────────
         SliverToBoxAdapter(
           child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppDimensions.screen_h_padding,
-            ),
+            padding: const EdgeInsets.symmetric(horizontal: AppDimensions.screen_h_padding),
             child: ArtistAtlasCanvas(
               taste:     state.taste,
               weights:   state.weights,
@@ -230,7 +208,6 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
           ),
         ),
 
-        // Bottom padding — clears tab bar
         SliverToBoxAdapter(
           child: SizedBox(
             height: MediaQuery.of(context).padding.bottom +
