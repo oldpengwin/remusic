@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/models/taste_vector_model.dart';
 import '../../data/models/rec_song_model.dart';
 import '../../data/secure/keychain_service.dart';
 import '../../domain/repositories/discovery_repository.dart';
+import '../../domain/repositories/song_repository.dart';
 import '../../domain/services/atlas_layout_service.dart';
 
 class DiscoverState {
@@ -46,38 +48,45 @@ class DiscoverState {
 
 class DiscoverViewModel extends AsyncNotifier<DiscoverState> {
   late final DiscoveryRepository _repo;
+  late final SongRepository      _song_repo;
+
+  // Real Timer-based debounce — cancels in-flight timer on each slider tick
+  // so we fire exactly one fetch 400ms after the user stops moving sliders.
+  Timer? _debounce_timer;
 
   @override
   Future<DiscoverState> build() async {
-    _repo = ref.read(discovery_repository_provider);
+    _repo      = ref.read(discovery_repository_provider);
+    _song_repo = ref.read(song_repository_provider);
 
-    final taste           = await _repo.get_taste_vector();
-    final is_online       = await _repo.is_online();
+    final taste            = await _repo.get_taste_vector();
+    final is_connected     = await _repo.is_online();
     final lastfm_connected = await KeychainService.lastfm_connected();
 
     final initial = DiscoverState(
       taste:            taste,
-      is_online:        is_online,
+      is_online:        is_connected,
       lastfm_connected: lastfm_connected,
-      atlas_source:     is_online
+      atlas_source:     is_connected
           ? AtlasSourceStatus.online
           : AtlasSourceStatus.offline,
     );
 
-    // Load initial recommendations
+    // Pre-fetch recommendations on tab open
     _fetch_recommendations(initial);
+
+    // Pre-warm atlas artist cache in background — TTL-gated, safe to call repeatedly
+    AtlasLayoutService.instance.warm_artist_cache();
+
+
+    ref.onDispose(() => _debounce_timer?.cancel());
 
     return initial;
   }
 
   // ── Slider weights ────────────────────────────────────────────────────────
 
-  /// Called when any slider changes value.
-  /// Updates weights immediately (sync) then re-fetches recommendations (async).
-  void update_weight({
-    required String dimension, // 'valence' | 'energy' | 'danceability' | 'acousticness'
-    required double value,
-  }) {
+  void update_weight({required String dimension, required double value}) {
     final current = state.valueOrNull;
     if (current == null) return;
 
@@ -89,10 +98,15 @@ class DiscoverViewModel extends AsyncNotifier<DiscoverState> {
       _              => current.weights,
     };
 
+    // Update weights immediately so the atlas warps in real time
     state = AsyncData(current.copy_with(weights: new_weights));
 
-    // Debounce recommendation refresh — don't fire on every slider tick
-    _debounce_recs(current.copy_with(weights: new_weights));
+    // Debounce recommendation refresh — cancel any pending timer first
+    _debounce_timer?.cancel();
+    _debounce_timer = Timer(
+      const Duration(milliseconds: 400),
+      () => _fetch_recommendations(state.valueOrNull ?? current),
+    );
   }
 
   // ── Recommendation fetching ───────────────────────────────────────────────
@@ -101,7 +115,7 @@ class DiscoverViewModel extends AsyncNotifier<DiscoverState> {
     final current = state.valueOrNull ?? s;
     state = AsyncData(current.copy_with(is_loading_recs: true));
 
-    // Seed track for Last.fm similar tracks — use top kept song if available
+    // Use top-scored existing rec as Last.fm seed if available
     String? seed_track;
     String? seed_artist;
     if (s.recommendations.isNotEmpty) {
@@ -124,38 +138,35 @@ class DiscoverViewModel extends AsyncNotifier<DiscoverState> {
     ));
   }
 
-  // Simple debounce — cancels pending fetch if slider moves again within 400ms
-  Future<void>? _pending_fetch_unused;
-  void _debounce_recs(DiscoverState s) {
-    _pending_fetch_unused = Future.delayed(
-      const Duration(milliseconds: 400),
-      () => _fetch_recommendations(s),
-    );
-  }
-
   // ── Taste vector refresh ──────────────────────────────────────────────────
 
-  /// Called when switching to this tab — refreshes taste vector in case
-  /// the user made keep decisions on the swipe tab since last visit.
+  /// Called when the user navigates to this tab.
+  /// Refreshes taste vector in case keeps happened on the swipe tab.
+  /// Also invalidates the atlas artist cache so node sizes update.
   Future<void> refresh_taste() async {
     final updated = await _repo.get_taste_vector();
     if (!state.hasValue) return;
+
+    // Invalidate artist cache — play counts may have changed
+    AtlasLayoutService.instance.invalidate_artist_cache();
+
     state = AsyncData(state.value!.copy_with(taste: updated));
     await _fetch_recommendations(state.value!);
   }
 
   // ── Atlas ─────────────────────────────────────────────────────────────────
 
-  List<AtlasTrailPoint> get atlas_trail =>
-      _repo.atlas_trail;
+  List<AtlasTrailPoint> get atlas_trail => _repo.atlas_trail;
 
   // ── Add to found playlist ─────────────────────────────────────────────────
 
+  /// Adds a discovered recommendation to the user's "found using ReMusic"
+  /// playlist on their connected music service. Fire and forget — the user
+  /// doesn't need to wait for this; UI updates optimistically.
   Future<void> add_to_found_playlist(RecSongModel rec) async {
-    // Only Last.fm sourced recs go to the found playlist
     if (!rec.adds_to_found_playlist) return;
-    // Playlist add handled by SpotifyApiService / AppleMusicService
-    // via song_repository — fire and forget
+    // Route to correct service based on what the user has connected
+    await _song_repo.add_to_found_playlist(rec.id);
   }
 }
 
