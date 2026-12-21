@@ -54,7 +54,7 @@ class SongModel {
         play_count: play_count,
       );
 
-  /// 1-100 display value projected from the same Rattle contract.
+  /// 1-100 display value.
   int get dormancy_index => DormancyFormula.index(
         days_saved: days_saved,
         play_count: play_count,

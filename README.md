@@ -59,9 +59,7 @@ Flutter · Riverpod · SQLite · Spotify Web API · Apple MusicKit · Last.fm ·
 The revamp's local checks and external blockers are recorded in
 [`docs/VERIFICATION.md`](docs/VERIFICATION.md). At the time of writing:
 `flutter analyze` is clean, 62 tests pass, a 1024 px opaque app icon is in
-place, and both MusicKit Swift sources parse under `swiftc`. The Rattle crate is
-kept beside its Dart ports; its verdict on this Windows host is
-`UNVERIFIED (Rattle toolchain absent)`.
+place, and both MusicKit Swift sources parse under `swiftc`.
 
 ---
 

@@ -1,5 +1,4 @@
-/// Pure forgotten-library ranking. This is the Dart projection of the Rattle
-/// contract in `rattle/remusic_core/src/lib.rt`.
+/// Pure forgotten-library ranking.
 ///
 /// The old `1 / ((plays + 1) * days)` put a recently saved, never-played song
 /// above a decade-old song that had been played once. The new rank rewards age
@@ -24,8 +23,8 @@ class DormancyFormula {
     return plays;
   }
 
-  /// Higher means more forgotten. Integer arithmetic keeps the contract exact
-  /// across the Rattle reference and the Dart port.
+  /// Higher means more forgotten. Integer arithmetic keeps the result exact
+  /// across saved days and play counts.
   static int rank({required int days_saved, required int play_count}) =>
       clampDays(days_saved) * 1000 ~/ (clampPlays(play_count) + 1);
 

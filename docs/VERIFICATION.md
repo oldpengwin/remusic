@@ -31,16 +31,6 @@ What the suite covers:
 - every new screen renders at 390×844 with seeded data and no overflow;
 - the SQLite schema, DAO ordering and decision persistence paths.
 
-## Rattle verdict
-
-**UNVERIFIED (Rattle toolchain absent).** The crate in `rattle/remusic_core` was
-authored as the design reference, but this Windows host has no `rattle` or
-`bazel` toolchain and its WSL disk is unavailable. The crate was inspected and
-the Dart ports at `lib/core/motion/ui_moment.dart`,
-`lib/core/utils/dormancy_formula.dart` and
-`lib/core/utils/priority_formula.dart` are covered by tests. No proof claim is
-made.
-
 ## Distribution
 
 - App Store Connect API authentication succeeds, but `GET /v1/apps` returns
