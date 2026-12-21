@@ -38,8 +38,8 @@ class SongRepository {
 
     final connectivity = await Connectivity().checkConnectivity();
     if (connectivity.contains(ConnectivityResult.none)) {
-      debugPrint('SongRepository: offline, skipping sync');
-      return 0;
+      debugPrint('SongRepository: offline, sync refused');
+      throw StateError('Library sync requires a network connection');
     }
 
     int added = 0;
@@ -82,7 +82,9 @@ class SongRepository {
   Future<int> _sync_apple() async {
     try {
       final status = await _apple.get_authorisation_status();
-      if (status != AppleMusicAuthStatus.authorized) return 0;
+      if (status != AppleMusicAuthStatus.authorized) {
+        throw StateError('Apple Music authorisation is required to sync');
+      }
       final songs = await _apple.fetch_library();
       if (songs.isEmpty) return 0;
       await _song_dao.upsert_all(songs);
@@ -97,7 +99,9 @@ class SongRepository {
   Future<int> _sync_apple_downloaded_only() async {
     try {
       final status = await _apple.get_authorisation_status();
-      if (status != AppleMusicAuthStatus.authorized) return 0;
+      if (status != AppleMusicAuthStatus.authorized) {
+        throw StateError('Apple Music authorisation is required to sync');
+      }
       final songs = await _apple.fetch_downloaded_only();
       if (songs.isEmpty) return 0;
       await _song_dao.upsert_all(songs);

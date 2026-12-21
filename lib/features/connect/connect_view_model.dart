@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:app_links/app_links.dart';
@@ -77,6 +78,9 @@ class ConnectViewModel extends Notifier<ConnectState> {
   late final AppleMusicService  _apple;
   late final SongRepository     _song_repo;
   late final AppLinks           _app_links;
+  StreamSubscription<Uri>? _link_subscription;
+  Timer? _spotify_auth_timeout;
+  bool _disposed = false;
 
   @override
   ConnectState build() {
@@ -87,9 +91,14 @@ class ConnectViewModel extends Notifier<ConnectState> {
 
     // Listen for OAuth deep link callbacks and recover the one that may have
     // launched the app cold.
-    _app_links.uriLinkStream.listen(_handle_deep_link);
+    _link_subscription = _app_links.uriLinkStream.listen(_handle_deep_link);
     _app_links.getInitialLink().then((uri) {
-      if (uri != null) _handle_deep_link(uri);
+      if (!_disposed && uri != null) _handle_deep_link(uri);
+    });
+    ref.onDispose(() {
+      _disposed = true;
+      _spotify_auth_timeout?.cancel();
+      _link_subscription?.cancel();
     });
 
     // Restore existing connection state on rebuild
@@ -115,10 +124,18 @@ class ConnectViewModel extends Notifier<ConnectState> {
   Future<void> connect_spotify() async {
     state = state.copy_with(spotify_loading: true, clear_error: true);
     try {
-      final url = _spotify.build_auth_url();
+      final url = await _spotify.build_auth_url();
       final uri = Uri.parse(url);
       if (await canLaunchUrl(uri)) {
         await launchUrl(uri, mode: LaunchMode.externalApplication);
+        _spotify_auth_timeout?.cancel();
+        _spotify_auth_timeout = Timer(const Duration(minutes: 5), () {
+          if (_disposed || !state.spotify_loading) return;
+          state = state.copy_with(
+            spotify_loading: false,
+            error: 'Spotify authorisation timed out. Please try again.',
+          );
+        });
       } else {
         state = state.copy_with(
           spotify_loading: false,
@@ -211,7 +228,9 @@ class ConnectViewModel extends Notifier<ConnectState> {
   }
 
   Future<void> _handle_spotify_callback(Uri uri) async {
+    _spotify_auth_timeout?.cancel();
     final success = await _spotify.handle_callback(uri);
+    if (_disposed) return;
     if (success) {
       await DatabaseHelper.write_state(AppStateKeys.spotify_connected, 'true');
       state = state.copy_with(

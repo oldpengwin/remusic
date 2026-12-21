@@ -56,8 +56,8 @@ class AppleMusicService {
       final result = await _channel.invokeMethod<String>('getAuthorizationStatus');
       return _parse_status(result ?? 'notDetermined');
     } on PlatformException catch (e) {
-      debugPrint('MusicKit status check error: ${e.message}');
-      return AppleMusicAuthStatus.not_determined;
+      debugPrint('MusicKit status check error: ${e.code}');
+      rethrow;
     }
   }
 
@@ -74,8 +74,8 @@ class AppleMusicService {
           .whereType<SongModel>()
           .toList();
     } on PlatformException catch (e) {
-      debugPrint('MusicKit fetch library error: ${e.message}');
-      return [];
+      debugPrint('MusicKit fetch library error: ${e.code}');
+      rethrow;
     }
   }
 
@@ -91,8 +91,8 @@ class AppleMusicService {
           .whereType<SongModel>()
           .toList();
     } on PlatformException catch (e) {
-      debugPrint('MusicKit fetch downloaded error: ${e.message}');
-      return [];
+      debugPrint('MusicKit fetch downloaded error: ${e.code}');
+      rethrow;
     }
   }
 

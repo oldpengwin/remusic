@@ -16,23 +16,58 @@ class SongDao {
 
   /// Service sync fields. Local decision state (nostalgia, protection,
   /// deletion, keep) is intentionally absent and is never overwritten by a
-  /// library refresh.
-  Map<String, dynamic> _sync_fields(SongModel song) => {
-        'title': song.title,
-        'artist': song.artist,
-        'album': song.album,
-        'album_art_url': song.album_art_url,
-        'duration_ms': song.duration_ms,
-        'preview_url': song.preview_url,
-        'days_saved': song.days_saved,
-        'play_count': song.play_count,
-        'last_played_ts': song.last_played_ts,
-        'source_service': song.source_service,
-        'isrc': song.isrc,
-        'apple_music_id': song.apple_music_id,
-        'added_at_ts': song.added_at_ts,
-        if (song.size_mb > 0) 'size_mb': song.size_mb,
-      };
+  /// library refresh. Optional metadata is only written when the incoming
+  /// payload actually carries it, so a partial API response cannot erase a
+  /// cached preview URL, artwork or cross-service identifier.
+  ///
+  /// Play count and last-played time are deliberately absent here: they are
+  /// merged monotonically by [_merge_history] because Spotify's library
+  /// payload does not carry lifetime play history.
+  Map<String, dynamic> _sync_fields(SongModel song) {
+    final fields = <String, dynamic>{
+      'title': song.title,
+      'artist': song.artist,
+      'source_service': song.source_service,
+    };
+    if (song.album != null) fields['album'] = song.album;
+    if (song.album_art_url != null) {
+      fields['album_art_url'] = song.album_art_url;
+    }
+    if (song.duration_ms != null) fields['duration_ms'] = song.duration_ms;
+    if (song.preview_url != null) fields['preview_url'] = song.preview_url;
+    if (song.isrc != null) fields['isrc'] = song.isrc;
+    if (song.apple_music_id != null) {
+      fields['apple_music_id'] = song.apple_music_id;
+    }
+    if (song.added_at_ts != null) {
+      fields['added_at_ts'] = song.added_at_ts;
+      fields['days_saved'] = song.days_saved;
+    }
+    if (song.size_mb > 0) fields['size_mb'] = song.size_mb;
+    return fields;
+  }
+
+  /// Keeps the larger lifetime play count and the newer last-played timestamp.
+  /// A sync that reports zero or no timestamp is a no-op for that column.
+  static const String _merge_history_sql = '''
+      UPDATE songs SET
+        play_count = CASE WHEN play_count >= ? THEN play_count ELSE ? END,
+        last_played_ts = CASE
+          WHEN ? IS NULL THEN last_played_ts
+          WHEN last_played_ts IS NULL OR ? > last_played_ts THEN ?
+          ELSE last_played_ts
+        END
+      WHERE spotify_id = ?
+    ''';
+
+  List<Object?> _history_args(SongModel song) => [
+        song.play_count,
+        song.play_count,
+        song.last_played_ts,
+        song.last_played_ts,
+        song.last_played_ts,
+        song.spotify_id,
+      ];
 
   /// Inserts a new song or merges service fields into an existing row. The old
   /// implementation used ConflictAlgorithm.replace, which reset deleted songs,
@@ -50,6 +85,7 @@ class SongDao {
         where: 'spotify_id = ?',
         whereArgs: [song.spotify_id],
       );
+      await txn.rawUpdate(_merge_history_sql, _history_args(song));
     });
   }
 
@@ -58,14 +94,14 @@ class SongDao {
   Future<void> upsert_all(List<SongModel> songs) async {
     if (songs.isEmpty) return;
     await _db.transaction((txn) async {
+      final batch = txn.batch();
       for (final song in songs) {
-        await txn.insert(
+        batch.insert(
           'songs',
           song.to_map(),
           conflictAlgorithm: ConflictAlgorithm.ignore,
         );
       }
-      final batch = txn.batch();
       for (final song in songs) {
         batch.update(
           'songs',
@@ -73,6 +109,7 @@ class SongDao {
           where: 'spotify_id = ?',
           whereArgs: [song.spotify_id],
         );
+        batch.rawUpdate(_merge_history_sql, _history_args(song));
       }
       await batch.commit(noResult: true);
     });
@@ -96,8 +133,9 @@ class SongDao {
     );
 
     // The old SQL sorted by (plays + 1) * days ASC, which surfaced recent saves
-    // before long-forgotten tracks. Rank by age and inverse plays instead:
-    // (clamped days * 1000) / (clamped plays + 1), descending.
+    // before long-forgotten tracks. Rank by age and inverse plays instead. The
+    // 1000 multiplier is order-preserving and omitted here to keep the SQL
+    // equivalent to DormancyFormula.rank.
     final played_rows = await _db.query(
       'songs',
       where:     'is_deleted = 0 AND play_count > 0 AND (protected_until IS NULL OR protected_until < ?)',
