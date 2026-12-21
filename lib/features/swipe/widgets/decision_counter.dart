@@ -1,10 +1,13 @@
-
 import 'package:flutter/material.dart';
+
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_dimensions.dart';
-import '../../../core/constants/app_strings.dart';
+import '../../../core/constants/app_text_styles.dart';
+import '../../../core/theme/app_tokens.dart';
 import '../../../data/models/decision_model.dart';
 
+/// A slim strip between the header and the sleeve: total decisions, free-tier
+/// progress and the countdown to the next ear bath. No decorative ring.
 class DecisionCounter extends StatelessWidget {
   final SessionState session;
 
@@ -12,101 +15,112 @@ class DecisionCounter extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final pct       = (session.total_decisions / AppDimensions.free_tier_limit).clamp(0.0, 1.0);
     final remaining = session.songs_until_cleanser;
+    final progress = session.is_premium
+        ? 1.0
+        : (session.total_decisions / AppDimensions.free_tier_limit).clamp(0.0, 1.0);
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(
+    return Container(
+      margin: const EdgeInsets.symmetric(
         horizontal: AppDimensions.screen_h_padding,
+      ),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.md,
+        AppSpacing.sm,
+        AppSpacing.md,
+        AppSpacing.sm,
+      ),
+      decoration: BoxDecoration(
+        color: AppColors.surface(context).withValues(alpha: 0.7),
+        borderRadius: BorderRadius.circular(AppRadii.lg),
+        border: Border.all(color: AppColors.line(context)),
       ),
       child: Column(
         children: [
-          // Label
-          Text(
-            AppStrings.decisions_label,
-            style: TextStyle(
-              fontFamily: 'Monomakh',
-              fontSize:   14,
-              color:      AppColors.text4(context),
-            ),
-          ),
-
-          const SizedBox(height: 4),
-
-          // Counter number
           Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               Text(
                 '${session.total_decisions}',
-                style: TextStyle(
-                  fontFamily:  'Monomakh',
-                  fontSize:    42,
-                  fontWeight:  FontWeight.w500,
-                  color:       AppColors.text1(context),
-                  height:      1.0,
+                style: AppTextStyles.numeric(context, size: 26),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  session.is_premium
+                      ? 'decisions · unlimited'
+                      : 'of ${AppDimensions.free_tier_limit} decisions',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTextStyles.body_small(context),
                 ),
               ),
-              if (!session.is_premium)
-                Text(
-                  ' / 300',
-                  style: TextStyle(
-                    fontFamily: 'Monomakh',
-                    fontSize:   22,
-                    color:      AppColors.text4(context),
-                    height:     1.0,
-                  ),
+              const SizedBox(width: AppSpacing.xs),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(
+                  color: remaining == 0
+                      ? AppColors.accentSoft(context)
+                      : AppColors.surfaceAlt(context),
+                  borderRadius: BorderRadius.circular(AppRadii.pill),
                 ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.spa_outlined,
+                      size: 13,
+                      color: remaining == 0
+                          ? AppColors.accent(context)
+                          : AppColors.inkMuted(context),
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      remaining == 0 ? 'Ear bath ready' : 'Ear bath in $remaining',
+                      style: AppTextStyles.label_small(context).copyWith(
+                        color: remaining == 0
+                            ? AppColors.accent(context)
+                            : AppColors.inkMuted(context),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ],
           ),
-
-          const SizedBox(height: 8),
-
-          // Progress bar (free tier only)
-          if (!session.is_premium)
-            Center(
-              child: SizedBox(
-                width:  AppDimensions.progress_bar_max_w,
-                height: AppDimensions.progress_bar_h,
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(3),
-                  child: LinearProgressIndicator(
-                    value:            pct,
-                    backgroundColor:  AppColors.progress_track(context),
-                    valueColor: AlwaysStoppedAnimation<Color>(
-                      AppColors.progress_fill(context),
-                    ),
-                  ),
+          const SizedBox(height: AppSpacing.xs),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(AppRadii.pill),
+            child: TweenAnimationBuilder<double>(
+              tween: Tween(begin: 0, end: progress),
+              duration: AppMotion.emphasized,
+              curve: AppMotion.enter,
+              builder: (_, value, __) => LinearProgressIndicator(
+                value: value,
+                minHeight: 4,
+                backgroundColor: AppColors.surfaceAlt(context),
+                valueColor: AlwaysStoppedAnimation<Color>(
+                  AppColors.accent(context),
                 ),
               ),
             ),
-
-          const SizedBox(height: 6),
-
-          // Until cleanser label
-          Text(
-            '$remaining song${remaining != 1 ? 's' : ''} until ear bath',
-            style: TextStyle(
-              fontFamily: 'Monomakh',
-              fontSize:   13,
-              color:      AppColors.text4(context),
-            ),
           ),
+          if (!session.is_premium) ...[
+            const SizedBox(height: AppSpacing.xs),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                session.total_decisions >= AppDimensions.free_tier_limit
+                    ? 'Free cleanse complete · keep going with one purchase'
+                    : '${session.total_decisions} of ${AppDimensions.free_tier_limit} free decisions',
+                style: AppTextStyles.label_small(context).copyWith(
+                  fontSize: 11,
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );
-  }
-}
-
-// Helper extension on AppDimensions — avoids importing formula directly
-extension _Dims on AppDimensions {
-  static double free_tier_progress_pct(int total) =>
-      (total / 300).clamp(0.0, 1.0);
-
-  static int songs_until_cleanser(int session_decisions) {
-    final remaining = 10 - (session_decisions % 10);
-    return remaining == 0 ? 10 : remaining;
   }
 }

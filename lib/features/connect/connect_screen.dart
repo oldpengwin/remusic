@@ -3,16 +3,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/constants/app_colors.dart';
-import '../../core/constants/app_strings.dart';
 import '../../core/constants/app_dimensions.dart';
+import '../../core/constants/app_text_styles.dart';
+import '../../core/motion/ui_moment.dart';
 import '../../core/router/app_router.dart';
-import '../../shared/widgets/animated_bg.dart';
-import '../../shared/widgets/remusic_logo.dart';
-import '../../shared/widgets/remusic_button.dart';
+import '../../core/theme/app_tokens.dart';
+import '../../shared/widgets/moments/moment_glyph.dart';
 import '../../shared/widgets/oauth_sheet.dart';
+import '../../shared/widgets/remusic_button.dart';
+import '../../shared/widgets/remusic_page.dart';
 import 'connect_view_model.dart';
-import 'widgets/service_button.dart';
 import 'widgets/lastfm_setup_flow.dart';
+import 'widgets/service_button.dart';
 
 class ConnectScreen extends ConsumerStatefulWidget {
   const ConnectScreen({super.key});
@@ -22,212 +24,294 @@ class ConnectScreen extends ConsumerStatefulWidget {
 }
 
 class _ConnectScreenState extends ConsumerState<ConnectScreen> {
-  OAuthService? _pending_oauth; // which service's sheet is showing
-  bool          _lastfm_expanded = false;
+  OAuthService? _pending_oauth;
+  bool _lastfm_expanded = false;
 
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(connect_view_model_provider);
-    final vm    = ref.read(connect_view_model_provider.notifier);
+    final vm = ref.read(connect_view_model_provider.notifier);
 
-    // Show error snackbar when error state changes
     ref.listen(connect_view_model_provider, (prev, next) {
       if (next.error != null && next.error != prev?.error) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              next.error!,
-              style: const TextStyle(fontFamily: 'Monomakh'),
-            ),
-            backgroundColor: AppColors.delete_red(context),
-            behavior:        SnackBarBehavior.floating,
-            duration:        const Duration(seconds: 4),
-          ),
+          SnackBar(content: Text(next.error!)),
         );
         vm.clear_error();
       }
     });
 
-    return Scaffold(
-      backgroundColor: Colors.transparent,
-      body: Stack(
+    final canContinue = state.can_continue;
+    final accent = AppColors.accent(context);
+
+    return ReMusicPageScaffold(
+      child: Stack(
         children: [
-          const AnimatedBg(),
-
-          SafeArea(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppDimensions.screen_h_padding,
+          Column(
+            children: [
+              ReMusicHeader(
+                title: 'Bring your library in',
+                subtitle: 'One service is enough to begin.',
+                onBack: () => context.pop(),
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const SizedBox(height: 4),
-
-                  // ── Header ───────────────────────────────────────────────
-                  const RemusicLogo(
-                    size:          LogoSize.small,
-                    show_wordmark: true,
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppDimensions.screen_h_padding,
+                    AppSpacing.sm,
+                    AppDimensions.screen_h_padding,
+                    AppSpacing.xl,
                   ),
-
-                  const SizedBox(height: 28),
-
-                  Text(
-                    AppStrings.connect_title,
-                    style: TextStyle(
-                      fontFamily:  'Monomakh',
-                      fontSize:    26,
-                      fontWeight:  FontWeight.w500,
-                      color:       AppColors.text1(context),
-                      height:      1.3,
-                    ),
-                  ),
-
-                  const SizedBox(height: 6),
-
-                  Text(
-                    AppStrings.connect_body,
-                    style: TextStyle(
-                      fontFamily: 'Monomakh',
-                      fontSize:   15,
-                      color:      AppColors.text3(context),
-                      height:     1.6,
-                    ),
-                  ),
-
-                  const SizedBox(height: 24),
-
-                  // ── Service buttons ──────────────────────────────────────
-                  ServiceButton(
-                    icon:      const Icon(Icons.queue_music_rounded,
-                                   size: 20, color: Color(0xFF1DB954)),
-                    name:      AppStrings.spotify_name,
-                    subtitle:  AppStrings.spotify_sub,
-                    connected: state.spotify_connected,
-                    loading:   state.spotify_loading,
-                    on_tap:    state.spotify_connected
-                        ? null
-                        : () => setState(() =>
-                            _pending_oauth = OAuthService.spotify),
-                  ),
-
-                  const SizedBox(height: AppDimensions.item_gap),
-
-                  ServiceButton(
-                    icon: Icon(Icons.apple_rounded,
-                        size:  20,
-                        color: AppColors.text1(context)),
-                    name:      AppStrings.apple_name,
-                    subtitle:  AppStrings.apple_sub,
-                    connected: state.apple_connected,
-                    loading:   state.apple_loading,
-                    on_tap:    state.apple_connected
-                        ? null
-                        : () => setState(() =>
-                            _pending_oauth = OAuthService.apple),
-                  ),
-
-                  const SizedBox(height: AppDimensions.item_gap),
-
-                  // Last.fm — tap to expand setup flow
-                  ServiceButton(
-                    icon: const Icon(Icons.radio_rounded,
-                        size: 20, color: Color(0xFFD51007)),
-                    name:      AppStrings.lastfm_name,
-                    subtitle:  AppStrings.lastfm_sub,
-                    connected: state.lastfm_connected,
-                    on_tap: state.lastfm_connected
-                        ? null
-                        : () => setState(() =>
-                            _lastfm_expanded = !_lastfm_expanded),
-                  ),
-
-                  // Last.fm setup flow (animated expand)
-                  AnimatedSize(
-                    duration: const Duration(milliseconds: 250),
-                    curve:    Curves.easeOutCubic,
-                    child: _lastfm_expanded && !state.lastfm_connected
-                        ? Padding(
-                            padding: const EdgeInsets.only(top: 12),
-                            child: const LastfmSetupFlow(),
-                          )
-                        : const SizedBox.shrink(),
-                  ),
-
-                  const SizedBox(height: 24),
-
-                  // ── Continue button ──────────────────────────────────────
-                  RemusicButton(
-                    label:    AppStrings.connect_cta,
-                    disabled: !state.can_continue,
-                    loading:  state.syncing,
-                    on_tap:   state.can_continue
-                        ? () {
-                            context.go(AppRoutes.swipe);
-                          }
-                        : null,
-                  ),
-
-                  // Sync status
-                  if (state.syncing) ...[
-                    const SizedBox(height: 12),
-                    Center(
-                      child: Text(
-                        'Syncing your library…',
-                        style: TextStyle(
-                          fontFamily: 'Monomakh',
-                          fontSize:   13,
-                          color:      AppColors.text4(context),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          MomentGlyph(
+                            moment: UiMoment.lock,
+                            size: 30,
+                            color: accent,
+                            initialActive: true,
+                            interactive: false,
+                          ),
+                          const SizedBox(width: AppSpacing.xs),
+                          Expanded(
+                            child: Text(
+                              'ReMusic reads your library on this device and only changes a track when you swipe to clear it.',
+                              style: AppTextStyles.body_small(context),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: AppSpacing.xl),
+                      ServiceButton(
+                        icon: const Icon(
+                          Icons.queue_music_rounded,
+                          size: 22,
+                          color: Color(0xFF1DB954),
+                        ),
+                        name: 'Spotify',
+                        subtitle: 'Saved songs, playlist write access',
+                        connected: state.spotify_connected,
+                        loading: state.spotify_loading,
+                        on_tap: state.spotify_connected
+                            ? null
+                            : () => setState(
+                                  () => _pending_oauth = OAuthService.spotify,
+                                ),
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      ServiceButton(
+                        icon: Icon(
+                          Icons.apple_rounded,
+                          size: 24,
+                          color: AppColors.ink(context),
+                        ),
+                        name: 'Apple Music',
+                        subtitle: 'Your MusicKit library and playlists',
+                        connected: state.apple_connected,
+                        loading: state.apple_loading,
+                        on_tap: state.apple_connected
+                            ? null
+                            : () => setState(
+                                  () => _pending_oauth = OAuthService.apple,
+                                ),
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      ServiceButton(
+                        icon: const Icon(
+                          Icons.radio_rounded,
+                          size: 22,
+                          color: Color(0xFFD51007),
+                        ),
+                        name: 'Last.fm',
+                        subtitle: 'Discovery and scrobble context (optional)',
+                        connected: state.lastfm_connected,
+                        on_tap: state.lastfm_connected
+                            ? null
+                            : () => setState(
+                                  () => _lastfm_expanded = !_lastfm_expanded,
+                                ),
+                      ),
+                      AnimatedSize(
+                        duration: AppMotion.emphasized,
+                        curve: AppMotion.enter,
+                        alignment: Alignment.topCenter,
+                        child: _lastfm_expanded && !state.lastfm_connected
+                            ? Padding(
+                                padding: const EdgeInsets.only(top: AppSpacing.sm),
+                                child: const LastfmSetupFlow(),
+                              )
+                            : const SizedBox.shrink(),
+                      ),
+                      const SizedBox(height: AppSpacing.xl),
+                      Container(
+                        padding: const EdgeInsets.all(AppSpacing.md),
+                        decoration: BoxDecoration(
+                          color: AppColors.surface(context),
+                          borderRadius: BorderRadius.circular(AppRadii.lg),
+                          border: Border.all(color: AppColors.line(context)),
+                        ),
+                        child: Row(
+                          children: [
+                            MomentGlyph(
+                              moment: UiMoment.constellation,
+                              size: 38,
+                              color: accent,
+                              initialActive: true,
+                              loop: true,
+                              interactive: false,
+                            ),
+                            const SizedBox(width: AppSpacing.sm),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text('What you connect', style: AppTextStyles.label(context)),
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    'We read saved tracks and play counts. We write only to the "cleaned by ReMusic" and "found using ReMusic" playlists.',
+                                    style: AppTextStyles.body_small(context),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                    ),
-                  ],
-
-                  const SizedBox(height: AppDimensions.screen_v_padding),
-                ],
-              ),
-            ),
-          ),
-
-          // ── OAuth sheet overlay ──────────────────────────────────────────
-          if (_pending_oauth != null)
-            GestureDetector(
-              onTap: () => setState(() => _pending_oauth = null),
-              child: Container(
-                color: Colors.black54,
-                child: Center(
-                  child: GestureDetector(
-                    onTap: () {}, // absorb taps inside sheet
-                    child: OAuthSheet(
-                      service:      _pending_oauth!,
-                      on_authorise: () {
-                        final service = _pending_oauth!;
-                        setState(() => _pending_oauth = null);
-                        _handle_authorise(service, vm);
-                      },
-                      on_cancel: () =>
-                          setState(() => _pending_oauth = null),
-                    ),
+                    ],
                   ),
                 ),
               ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppDimensions.screen_h_padding,
+                  AppSpacing.sm,
+                  AppDimensions.screen_h_padding,
+                  AppSpacing.lg,
+                ),
+                child: Column(
+                  children: [
+                    if (state.syncing) ...[
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          MomentGlyph(
+                            moment: UiMoment.dashRing,
+                            size: 20,
+                            color: accent,
+                            initialActive: true,
+                            loop: true,
+                            interactive: false,
+                          ),
+                          const SizedBox(width: AppSpacing.xs),
+                          Text(
+                            'Syncing your library…',
+                            style: AppTextStyles.body_small(context),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                    ],
+                    if (state.sync_failed) ...[
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.cloud_off_rounded,
+                            size: 16,
+                            color: AppColors.warning(context),
+                          ),
+                          const SizedBox(width: AppSpacing.xs),
+                          Expanded(
+                            child: Text(
+                              'Your library didn’t finish syncing. Retry before you swipe.',
+                              style: AppTextStyles.body_small(context).copyWith(
+                                color: AppColors.warning(context),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                    ],
+                    if (state.sync_failed)
+                      RemusicButton(
+                        label: 'Retry library sync',
+                        leading_icon: Icons.refresh_rounded,
+                        onTap: vm.retry_sync,
+                      )
+                    else
+                      RemusicButton(
+                        label: state.syncing
+                            ? 'Syncing your library…'
+                            : canContinue
+                                ? 'Continue to Clear'
+                                : 'Connect a service to continue',
+                        loading: state.syncing,
+                        disabled: !canContinue,
+                        onTap: canContinue
+                            ? () => context.go(AppRoutes.swipe)
+                            : null,
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          if (_pending_oauth != null)
+            _OAuthOverlay(
+              service: _pending_oauth!,
+              onCancel: () => setState(() => _pending_oauth = null),
+              onAuthorise: () {
+                final service = _pending_oauth!;
+                setState(() => _pending_oauth = null);
+                switch (service) {
+                  case OAuthService.spotify:
+                    vm.connect_spotify();
+                  case OAuthService.apple:
+                    vm.connect_apple();
+                  case OAuthService.lastfm:
+                    setState(() => _lastfm_expanded = true);
+                }
+              },
             ),
         ],
       ),
     );
   }
+}
 
-  void _handle_authorise(OAuthService service, ConnectViewModel vm) {
-    switch (service) {
-      case OAuthService.spotify:
-        vm.connect_spotify();
-        break;
-      case OAuthService.apple:
-        vm.connect_apple();
-        break;
-      case OAuthService.lastfm:
-        setState(() => _lastfm_expanded = true);
-        break;
-    }
+class _OAuthOverlay extends StatelessWidget {
+  final OAuthService service;
+  final VoidCallback onAuthorise;
+  final VoidCallback onCancel;
+
+  const _OAuthOverlay({
+    required this.service,
+    required this.onAuthorise,
+    required this.onCancel,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Positioned.fill(
+      child: GestureDetector(
+        onTap: onCancel,
+        child: Container(
+          color: Colors.black.withValues(alpha: 0.62),
+          alignment: Alignment.center,
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+          child: GestureDetector(
+            onTap: () {},
+            child: OAuthSheet(
+              service: service,
+              on_authorise: onAuthorise,
+              on_cancel: onCancel,
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
+

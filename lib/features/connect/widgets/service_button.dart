@@ -1,19 +1,19 @@
 import 'package:flutter/material.dart';
+
 import '../../../core/constants/app_colors.dart';
+import '../../../core/constants/app_text_styles.dart';
+import '../../../core/motion/ui_moment.dart';
+import '../../../core/theme/app_tokens.dart';
+import '../../../shared/widgets/moments/moment_glyph.dart';
 
-// Service connection button used on the connect screen.
-// Two states: unconnected and connected.
-// Connected state: pastel green background + olive outline + Connected badge.
-// Unconnected state: khaki background.
-// Scale-down on press (0.98).
-// Min height 64px — well above 44pt tap target.
-
+/// A music-service connection card. The checkbox tick animates from the
+/// unconnected outline to the settled check when the connection lands.
 class ServiceButton extends StatefulWidget {
-  final Widget        icon;
-  final String        name;
-  final String        subtitle;
-  final bool          connected;
-  final bool          loading;
+  final Widget icon;
+  final String name;
+  final String subtitle;
+  final bool connected;
+  final bool loading;
   final VoidCallback? on_tap;
 
   const ServiceButton({
@@ -30,128 +30,122 @@ class ServiceButton extends StatefulWidget {
   State<ServiceButton> createState() => _ServiceButtonState();
 }
 
-class _ServiceButtonState extends State<ServiceButton>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _ctrl = AnimationController(
-    vsync:    this,
-    duration: const Duration(milliseconds: 80),
-    lowerBound: 0.98,
-    upperBound: 1.0,
-    value:    1.0,
-  );
-
-  @override
-  void dispose() {
-    _ctrl.dispose();
-    super.dispose();
-  }
+class _ServiceButtonState extends State<ServiceButton> {
+  bool _pressed = false;
 
   @override
   Widget build(BuildContext context) {
-    final is_dark = Theme.of(context).brightness == Brightness.dark;
-
-    final bg_color = widget.connected
-        ? (is_dark ? AppColorsDark.charcoal_blue : AppColorsLight.pastel_green)
-        : (is_dark ? AppColorsDark.input_bg      : AppColorsLight.khaki);
-
-    final border_color = widget.connected
-        ? (is_dark ? AppColorsDark.accent_cyan  : AppColorsLight.dusty_olive)
-        : Colors.transparent;
-
-    return GestureDetector(
-      onTapDown:   (_) => _ctrl.reverse(),
-      onTapUp:     (_) => _ctrl.forward(),
-      onTapCancel: ()  => _ctrl.forward(),
-      onTap:       widget.on_tap,
-      child: ScaleTransition(
-        scale: _ctrl,
-        child: AnimatedContainer(
-          duration:   const Duration(milliseconds: 200),
-          padding:    const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
-          decoration: BoxDecoration(
-            color:        bg_color,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: border_color,
-              width: widget.connected ? 2.0 : 0.0,
-            ),
-          ),
-          child: Row(
-            children: [
-              // Service icon container
-              Container(
-                width:  42,
-                height: 42,
-                decoration: BoxDecoration(
-                  color:        AppColors.card_bg(context),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Center(child: widget.icon),
+    final enabled = widget.on_tap != null && !widget.loading;
+    final accent = AppColors.accent(context);
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      label: '${widget.name}. ${widget.subtitle}',
+      child: AnimatedScale(
+        scale: _pressed ? 0.985 : 1,
+        duration: AppMotion.instant,
+        curve: AppMotion.enter,
+        child: Material(
+          color: Colors.transparent,
+          borderRadius: BorderRadius.circular(AppRadii.lg),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(AppRadii.lg),
+            onTap: enabled ? widget.on_tap : null,
+            splashColor: Colors.transparent,
+            highlightColor: Colors.transparent,
+            onHighlightChanged: (value) {
+              if (value == _pressed) return;
+              setState(() => _pressed = value);
+            },
+            child: AnimatedContainer(
+              duration: AppMotion.standard,
+              curve: AppMotion.enter,
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.md,
+                vertical: AppSpacing.md,
               ),
-
-              const SizedBox(width: 14),
-
-              // Name + subtitle
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      widget.name,
-                      style: TextStyle(
-                        fontFamily:  'Monomakh',
-                        fontSize:    16,
-                        fontWeight:  FontWeight.w500,
-                        color:       AppColors.text1(context),
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      widget.subtitle,
-                      style: TextStyle(
-                        fontFamily: 'Monomakh',
-                        fontSize:   13,
-                        color:      AppColors.text3(context),
-                      ),
-                    ),
-                  ],
+              decoration: BoxDecoration(
+                color: widget.connected
+                    ? AppColors.accentSoft(context)
+                    : AppColors.surface(context),
+                borderRadius: BorderRadius.circular(AppRadii.lg),
+                border: Border.all(
+                  color: widget.connected
+                      ? AppColors.accentBorder(context)
+                      : AppColors.line(context),
                 ),
               ),
-
-              // Loading / connected badge
-              if (widget.loading)
-                SizedBox(
-                  width:  20,
-                  height: 20,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    color:       AppColors.accent(context),
+              child: Row(
+                children: [
+                  Container(
+                    width: 46,
+                    height: 46,
+                    decoration: BoxDecoration(
+                      color: AppColors.surfaceAlt(context),
+                      borderRadius: BorderRadius.circular(AppRadii.md),
+                    ),
+                    alignment: Alignment.center,
+                    child: widget.icon,
                   ),
-                )
-              else if (widget.connected)
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.check_circle_rounded,
-                      size:  16,
-                      color: is_dark
-                          ? AppColorsDark.accent_cyan
-                          : AppColorsLight.dusty_olive,
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(widget.name, style: AppTextStyles.label(context)),
+                        const SizedBox(height: 3),
+                        Text(
+                          widget.subtitle,
+                          style: AppTextStyles.body_small(context),
+                        ),
+                      ],
                     ),
-                    const SizedBox(width: 4),
-                    Text(
-                      'Connected',
-                      style: TextStyle(
-                        fontFamily:  'Monomakh',
-                        fontSize:    13,
-                        fontWeight:  FontWeight.w500,
-                        color:       AppColors.text2(context),
-                      ),
+                  ),
+                  const SizedBox(width: AppSpacing.xs),
+                  if (widget.loading)
+                    MomentGlyph(
+                      moment: UiMoment.dotRing,
+                      size: 28,
+                      color: accent,
+                      initialActive: true,
+                      loop: true,
+                      interactive: false,
+                    )
+                  else
+                    AnimatedSwitcher(
+                      duration: AppMotion.fast,
+                      switchInCurve: AppMotion.enter,
+                      switchOutCurve: AppMotion.exit,
+                      child: widget.connected
+                          ? Row(
+                              key: const ValueKey('connected'),
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                MomentGlyph(
+                                  moment: UiMoment.checkbox,
+                                  size: 28,
+                                  color: accent,
+                                  active: true,
+                                  initialActive: true,
+                                  interactive: false,
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  'Connected',
+                                  style: AppTextStyles.label_small(context)
+                                      .copyWith(color: accent),
+                                ),
+                              ],
+                            )
+                          : Icon(
+                              Icons.chevron_right_rounded,
+                              key: const ValueKey('idle'),
+                              color: AppColors.inkMuted(context),
+                            ),
                     ),
-                  ],
-                ),
-            ],
+                ],
+              ),
+            ),
           ),
         ),
       ),

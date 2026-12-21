@@ -1,20 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
+
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_strings.dart';
+import '../../../core/constants/app_text_styles.dart';
+import '../../../core/motion/ui_moment.dart';
+import '../../../core/theme/app_tokens.dart';
+import '../../../shared/widgets/moments/moment_glyph.dart';
 import '../../../shared/widgets/remusic_button.dart';
 import '../connect_view_model.dart';
 
-// Three-step guided Last.fm API key setup flow.
-// Shown inline on the connect screen when Last.fm is tapped.
-// Matches the prototype's step-by-step UI exactly.
-//
-// Step 0: Link to last.fm/api/account/create
-// Step 1: Confirm they have their key
-// Step 2: Paste and validate the key
-// Step 3: Success confirmation
-
+/// Three-step Last.fm key setup. Kept inline so the connection card never
+/// bounces the user out to another screen mid-flow.
 class LastfmSetupFlow extends ConsumerStatefulWidget {
   const LastfmSetupFlow({super.key});
 
@@ -23,126 +21,83 @@ class LastfmSetupFlow extends ConsumerStatefulWidget {
 }
 
 class _LastfmSetupFlowState extends ConsumerState<LastfmSetupFlow> {
-  int    _step         = 0;
-  bool   _saving       = false;
-  String _key_error    = '';
-  final  _key_ctrl     = TextEditingController();
-  final  _key_focus    = FocusNode();
+  int _step = 0;
+  bool _saving = false;
+  String _key_error = '';
+  final _key_ctrl = TextEditingController();
 
   @override
   void dispose() {
     _key_ctrl.dispose();
-    _key_focus.dispose();
     super.dispose();
   }
 
   void _next_step(int step) => setState(() {
-    _step      = step;
-    _key_error = '';
-  });
+        _step = step;
+        _key_error = '';
+      });
 
-  Future<void> _save_key(WidgetRef ref) async {
+  Future<void> _save_key() async {
     final key = _key_ctrl.text.trim();
     if (key.isEmpty) {
       setState(() => _key_error = AppStrings.lastfm_empty_key);
       return;
     }
 
-    setState(() { _saving = true; _key_error = ''; });
-
-    final vm      = ref.read(connect_view_model_provider.notifier);
-    final success = await vm.save_lastfm_key(key);
-
+    setState(() {
+      _saving = true;
+      _key_error = '';
+    });
+    final success = await ref
+        .read(connect_view_model_provider.notifier)
+        .save_lastfm_key(key);
     if (!mounted) return;
     setState(() => _saving = false);
-
     if (success) {
       _next_step(3);
     } else {
-      setState(() => _key_error =
-          'Invalid key format. Last.fm API keys are 32 hex characters.');
+      setState(() => _key_error = 'Invalid key format. Last.fm keys are 32 hex characters.');
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    return Consumer(
-      builder: (context, ref, _) {
-        return AnimatedContainer(
-          duration:   const Duration(milliseconds: 200),
-          decoration: BoxDecoration(
-            color:        AppColors.card_bg(context),
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: AppColors.border(context),
-              width: 0.5,
-            ),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      decoration: BoxDecoration(
+        color: AppColors.surface(context),
+        borderRadius: BorderRadius.circular(AppRadii.lg),
+        border: Border.all(color: AppColors.line(context)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
             children: [
-              // Header
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.radio_rounded,
-                      size:  16,
-                      color: AppColors.text2(context),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      AppStrings.lastfm_setup_title,
-                      style: TextStyle(
-                        fontFamily:  'Monomakh',
-                        fontSize:    15,
-                        fontWeight:  FontWeight.w500,
-                        color:       AppColors.text2(context),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                child: Text(
-                  AppStrings.lastfm_setup_body,
-                  style: TextStyle(
-                    fontFamily: 'Monomakh',
-                    fontSize:   13,
-                    color:      AppColors.text3(context),
-                    height:     1.6,
-                  ),
-                ),
-              ),
-
-              const SizedBox(height: 14),
-
-              // Steps
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                child: _build_step(context, ref),
-              ),
+              Text(AppStrings.lastfm_setup_title, style: AppTextStyles.label(context)),
+              const Spacer(),
+              Text('Step ${(_step + 1).clamp(1, 4)} of 4', style: AppTextStyles.label_small(context)),
             ],
           ),
-        );
-      },
+          const SizedBox(height: AppSpacing.xs),
+          Text(AppStrings.lastfm_setup_body, style: AppTextStyles.body_small(context)),
+          const SizedBox(height: AppSpacing.md),
+          _buildStep(context),
+        ],
+      ),
     );
   }
 
-  Widget _build_step(BuildContext context, WidgetRef ref) {
+  Widget _buildStep(BuildContext context) {
     switch (_step) {
       case 0:
         return _Step(
-          number:  '1',
-          label:   AppStrings.lastfm_step1_label,
-          context: context,
+          number: '1',
+          label: AppStrings.lastfm_step1_label,
           child: RemusicButton(
-            label:        AppStrings.lastfm_step1_btn,
+            label: AppStrings.lastfm_step1_btn,
             leading_icon: Icons.open_in_new_rounded,
-            on_tap: () async {
+            onTap: () async {
               final uri = Uri.parse(AppStrings.lastfm_api_url);
               if (await canLaunchUrl(uri)) {
                 await launchUrl(uri, mode: LaunchMode.externalApplication);
@@ -151,78 +106,64 @@ class _LastfmSetupFlowState extends ConsumerState<LastfmSetupFlow> {
             },
           ),
         );
-
       case 1:
         return _Step(
-          number:  '2',
-          label:   AppStrings.lastfm_step2_label,
-          context: context,
+          number: '2',
+          label: AppStrings.lastfm_step2_label,
           child: RemusicButton(
-            label:        AppStrings.lastfm_step2_btn,
+            label: AppStrings.lastfm_step2_btn,
             leading_icon: Icons.arrow_forward_rounded,
-            on_tap: () => _next_step(2),
+            onTap: () => _next_step(2),
           ),
         );
-
       case 2:
         return _Step(
-          number:  '3',
-          label:   AppStrings.lastfm_step3_label,
-          context: context,
+          number: '3',
+          label: AppStrings.lastfm_step3_label,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               TextField(
-                controller:  _key_ctrl,
-                focusNode:   _key_focus,
-                autofocus:   true,
-                style: TextStyle(
-                  fontFamily: 'Monomakh',
-                  fontSize:   14,
-                  color:      AppColors.text1(context),
-                ),
+                controller: _key_ctrl,
+                autofocus: true,
+                textInputAction: TextInputAction.done,
+                style: AppTextStyles.body(context).copyWith(color: AppColors.ink(context)),
                 decoration: InputDecoration(
                   hintText: AppStrings.lastfm_step3_hint,
                   errorText: _key_error.isNotEmpty ? _key_error : null,
                 ),
-                onSubmitted: (_) => _save_key(ref),
+                onSubmitted: (_) => _save_key(),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: AppSpacing.sm),
               RemusicButton(
-                label:        AppStrings.lastfm_step3_btn,
-                leading_icon: Icons.check_circle_rounded,
-                loading:      _saving,
-                on_tap:       _saving ? null : () => _save_key(ref),
+                label: AppStrings.lastfm_step3_btn,
+                leading_icon: Icons.check_rounded,
+                loading: _saving,
+                onTap: _saving ? null : _save_key,
               ),
             ],
           ),
         );
-
       case 3:
-        return Padding(
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          child: Row(
-            children: [
-              Icon(
-                Icons.check_circle_rounded,
-                size:  20,
-                color: AppColors.keep_green(context),
+        return Row(
+          children: [
+            MomentGlyph(
+              moment: UiMoment.checkbox,
+              size: 24,
+              color: AppColors.accent(context),
+              active: true,
+              initialActive: true,
+              interactive: false,
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: Text(
+                AppStrings.lastfm_step4_done,
+                style: AppTextStyles.body(context),
               ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  AppStrings.lastfm_step4_done,
-                  style: TextStyle(
-                    fontFamily: 'Monomakh',
-                    fontSize:   14,
-                    color:      AppColors.text2(context),
-                  ),
-                ),
-              ),
-            ],
-          ),
+            ),
+          ],
         );
-
       default:
         return const SizedBox.shrink();
     }
@@ -230,69 +171,49 @@ class _LastfmSetupFlowState extends ConsumerState<LastfmSetupFlow> {
 }
 
 class _Step extends StatelessWidget {
-  final String  number;
-  final String  label;
-  final Widget  child;
-  final BuildContext context;
+  final String number;
+  final String label;
+  final Widget child;
 
   const _Step({
     required this.number,
     required this.label,
     required this.child,
-    required this.context,
   });
 
   @override
-  Widget build(BuildContext ctx) {
+  Widget build(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Container(
-              width:  22,
+              width: 22,
               height: 22,
+              alignment: Alignment.center,
               decoration: BoxDecoration(
-                color:       AppColors.keep_green(ctx),
-                shape:       BoxShape.circle,
+                color: AppColors.accentSoft(context),
+                shape: BoxShape.circle,
               ),
-              child: Center(
-                child: Text(
-                  number,
-                  style: const TextStyle(
-                    fontFamily:  'Monomakh',
-                    fontSize:    11,
-                    color:       Colors.white,
-                    fontWeight:  FontWeight.w500,
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
               child: Text(
-                label,
+                number,
                 style: TextStyle(
-                  fontFamily:  'Monomakh',
-                  fontSize:    13,
-                  fontWeight:  FontWeight.w500,
-                  color:       AppColors.text2(ctx),
+                  fontFamily: 'Inter',
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.accent(context),
                 ),
               ),
             ),
+            const SizedBox(width: AppSpacing.xs),
+            Expanded(child: Text(label, style: AppTextStyles.body_small(context))),
           ],
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: AppSpacing.sm),
         child,
       ],
     );
   }
-}
-
-// Theme-aware camel background helper used only here
-extension _AppColorExt on AppColors {
-  static Color camel_bg(BuildContext ctx) =>
-      Theme.of(ctx).brightness == Brightness.dark
-          ? AppColorsDark.input_bg
-          : AppColorsLight.camel;
 }

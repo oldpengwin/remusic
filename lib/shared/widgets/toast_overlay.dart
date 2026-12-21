@@ -1,21 +1,14 @@
 import 'package:flutter/material.dart';
+
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_dimensions.dart';
+import '../../core/constants/app_text_styles.dart';
+import '../../core/motion/ui_moment.dart';
+import '../../core/theme/app_tokens.dart';
+import 'moments/moment_glyph.dart';
 
-// Floating toast notification shown above the action buttons on the swipe screen.
-//
-// Behaviour matches the prototype exactly:
-//   - Stays visible until the next swipe action (not auto-dismissed on a timer)
-//   - Fades in on show, fades out on dismiss
-//   - "Still deciding?" toast appears after 30s of inactivity
-//   - "Added to cleaned by ReMusic" toast appears on delete
-//   - "90 songs this hour" fatigue warning appears at threshold
-//   - Dismissed immediately when the next card swipes
-//
-// Usage:
-//   Wrap your screen in a Stack and place ToastOverlay as the last child.
-//   Control visibility via the show/hide methods on ToastOverlayController.
-
+/// Floating message above the card stage. Fades in, fades out; the controller
+/// keeps the existing "still deciding" / cleanser / fatigue message behaviour.
 class ToastOverlay extends StatefulWidget {
   final ToastOverlayController controller;
 
@@ -28,16 +21,15 @@ class ToastOverlay extends StatefulWidget {
 class _ToastOverlayState extends State<ToastOverlay>
     with SingleTickerProviderStateMixin {
   late final AnimationController _anim = AnimationController(
-    vsync:    this,
-    duration: const Duration(milliseconds: 400),
+    vsync: this,
+    duration: AppMotion.standard,
   );
   late final Animation<double> _opacity = CurvedAnimation(
     parent: _anim,
-    curve:  Curves.easeInOut,
+    curve: Curves.easeOutCubic,
   );
 
-  String _message      = '';
-  bool   _is_html_rich = false; // reserved for future rich text toasts
+  String _message = '';
 
   @override
   void initState() {
@@ -65,27 +57,52 @@ class _ToastOverlayState extends State<ToastOverlay>
 
   @override
   Widget build(BuildContext context) {
+    final top = MediaQuery.paddingOf(context).top + 122;
     return Positioned(
-      left:   AppDimensions.screen_h_padding,
-      right:  AppDimensions.screen_h_padding,
-      bottom: AppDimensions.toast_bottom_offset,
+      left: AppDimensions.screen_h_padding,
+      right: AppDimensions.screen_h_padding,
+      top: top,
       child: IgnorePointer(
-        child: FadeTransition(
-          opacity: _opacity,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            decoration: BoxDecoration(
-              color:        AppColors.card_dark_bg(context),
-              borderRadius: BorderRadius.circular(AppDimensions.toast_border_r),
-            ),
-            child: Text(
-              _message,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontFamily: 'Monomakh',
-                fontSize:   14,
-                color:      AppColors.card_dark_t2(context),
-                height:     1.4,
+        child: Semantics(
+          liveRegion: true,
+          child: FadeTransition(
+            opacity: _opacity,
+            child: Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.md,
+                vertical: AppSpacing.sm,
+              ),
+              decoration: BoxDecoration(
+                color: AppColors.surface(context),
+                borderRadius: BorderRadius.circular(AppRadii.md),
+                border: Border.all(color: AppColors.lineStrong(context)),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.18),
+                    blurRadius: 24,
+                    offset: const Offset(0, 10),
+                  ),
+                ],
+              ),
+              child: Row(
+                children: [
+                  MomentGlyph(
+                    moment: UiMoment.notify,
+                    size: 22,
+                    color: AppColors.accent(context),
+                    initialActive: true,
+                    interactive: false,
+                  ),
+                  const SizedBox(width: AppSpacing.xs),
+                  Expanded(
+                    child: Text(
+                      _message,
+                      style: AppTextStyles.body_small(context).copyWith(
+                        color: AppColors.ink(context),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -95,13 +112,11 @@ class _ToastOverlayState extends State<ToastOverlay>
   }
 }
 
-// ── Controller ────────────────────────────────────────────────────────────────
-
 class ToastOverlayController {
   _ToastOverlayState? _state;
 
   void show(String message) => _state?._show(message);
-  void hide()               => _state?._hide();
+  void hide() => _state?._hide();
 
   bool get is_showing => _state?._anim.value != 0;
 }
