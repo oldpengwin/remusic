@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:remusic/core/constants/app_dimensions.dart';
 import 'package:remusic/core/utils/dormancy_formula.dart';
 import 'package:remusic/core/utils/priority_formula.dart';
+import 'package:remusic/data/models/decision_model.dart';
 import 'package:remusic/data/models/song_model.dart';
 
 SongModel song(
@@ -97,6 +99,20 @@ void main() {
       expect(PriorityFormula.can_decide(total_decisions: 300, premium: true), isTrue);
       expect(PriorityFormula.free_tier_remaining(300), 0);
       expect(PriorityFormula.free_tier_remaining(9999), 0);
+    });
+
+    test('the shipped SessionState gate uses the same 300 limit', () {
+      expect(AppDimensions.free_tier_limit, DormancyFormula.freeLimit);
+      expect(SessionState(total_decisions: 299).free_tier_exhausted, isFalse);
+      expect(SessionState(total_decisions: 300).free_tier_exhausted, isTrue);
+      expect(
+        SessionState(total_decisions: 300, is_premium: true).free_tier_exhausted,
+        isFalse,
+      );
+      expect(
+        SessionState(total_decisions: 9999).free_tier_exhausted,
+        isTrue,
+      );
     });
 
     test('cleaned percentage handles empty and hostile totals', () {

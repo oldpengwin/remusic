@@ -36,6 +36,11 @@ SongModel _song(
   int? protectedUntil,
   bool deleted = false,
   bool kept = false,
+  int? lastPlayed,
+  String? previewUrl,
+  String? albumArt,
+  String? isrc,
+  String? appleMusicId,
 }) =>
     SongModel(
       spotify_id: id,
@@ -48,6 +53,14 @@ SongModel _song(
       protected_until: protectedUntil,
       is_deleted: deleted,
       is_kept: kept,
+      last_played_ts: lastPlayed,
+      preview_url: previewUrl,
+      album_art_url: albumArt,
+      isrc: isrc,
+      apple_music_id: appleMusicId,
+      added_at_ts: DateTime.now()
+          .subtract(Duration(days: days))
+          .millisecondsSinceEpoch,
     );
 
 void main() {
@@ -127,6 +140,54 @@ void main() {
     expect(stack.take(2).map((s) => s.spotify_id).toSet(), {'zero-a', 'zero-b'});
     expect(stack.skip(2).map((s) => s.spotify_id).toList(),
         ['played-old', 'played-young']);
+  });
+
+  test('play history is monotonic across lossy Spotify snapshots', () async {
+    await dao.upsert(
+      _song('track-1', days: 900, plays: 100, lastPlayed: 1700000000000),
+    );
+
+    // Spotify's library payload carries no lifetime counts; a track outside
+    // the recent-50 window arrives as zero/null.
+    await dao.upsert(
+      _song('track-1', days: 901, plays: 0, lastPlayed: null),
+    );
+
+    var row = (await db.query('songs', where: 'spotify_id = ?', whereArgs: ['track-1'])).single;
+    expect(row['play_count'], 100, reason: 'a zero snapshot must not erase plays');
+    expect(row['last_played_ts'], 1700000000000);
+
+    await dao.upsert(
+      _song('track-1', days: 902, plays: 120, lastPlayed: 1700000005000),
+    );
+
+    row = (await db.query('songs', where: 'spotify_id = ?', whereArgs: ['track-1'])).single;
+    expect(row['play_count'], 120);
+    expect(row['last_played_ts'], 1700000005000);
+  });
+
+  test('partial service payloads preserve cached artwork and identifiers', () async {
+    await dao.upsert(
+      _song(
+        'track-1',
+        days: 20,
+        previewUrl: 'https://cdn/preview.mp3',
+        albumArt: 'https://cdn/art.jpg',
+        isrc: 'GBABC1234567',
+        appleMusicId: 'apple-123',
+      ),
+    );
+
+    await dao.upsert(
+      _song('track-1', title: 'Refreshed', days: 21),
+    );
+
+    final row = (await db.query('songs', where: 'spotify_id = ?', whereArgs: ['track-1'])).single;
+    expect(row['title'], 'Refreshed');
+    expect(row['preview_url'], 'https://cdn/preview.mp3');
+    expect(row['album_art_url'], 'https://cdn/art.jpg');
+    expect(row['isrc'], 'GBABC1234567');
+    expect(row['apple_music_id'], 'apple-123');
   });
 
   test('store write is bounded and rejects no songs without a transaction', () async {
