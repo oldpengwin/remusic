@@ -10,6 +10,22 @@
 - Fix defects that block the requested outcomes (broken Spotify interpolation, sync overwriting decisions, uninitialised IAP/ads, empty tests). Do not redesign unrelated domain logic.
 - TestFlight is shipped through the repo's existing Codemagic pipeline; GitHub work is done with local git + `gh`, never GitHub Actions.
 
+## Status — 21 December 2026
+
+- Steps 0–8 are complete. Final evidence is in `docs/VERIFICATION.md`:
+  `flutter analyze` clean, 62 tests passing, Swift syntax parsed on both
+  MusicKit sources, and a 1024 px opaque app icon.
+- The Rattle crate covers the 36-moment catalog, free-tier gate, clamps and
+  forgotten-library ranking. Verdict: **UNVERIFIED (Rattle toolchain absent)**.
+  The glyph's press/active animation state lives in its Flutter animation
+  controller; the crate does not claim a motion-state port.
+- Step 9: the branch and PR are pushed, and Codemagic receives the GitHub
+  webhooks. TestFlight delivery is **BLOCKED**: App Store Connect returns
+  `403 FORBIDDEN.REQUIRED_AGREEMENTS_MISSING_OR_EXPIRED` for the API key, so the
+  account holder must accept the outstanding agreement. This is recorded as
+  BLOCKED, not PASS. The build also cannot be observed from this host because no
+  Codemagic API token/login was available.
+
 ## Baseline observed before edits
 
 - Repo `oldpengwin/remusic` clean at `55d514c`; `flutter` 3.41.6 at
