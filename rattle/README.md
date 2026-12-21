@@ -1,7 +1,7 @@
 # ReMusic core — Rattle design reference
 
 This directory holds the reference behaviour for the revamp. The Flutter app's
-pure helpers and motion-state logic are projections of this crate.
+pure helpers and the 36-moment catalog are projections of this crate.
 
 | file | role |
 |---|---|

@@ -1,5 +1,6 @@
-// ReMusic core contracts — the design reference for the Dart port in
-// lib/core/utils/priority_formula.dart and lib/core/motion/moment_state.dart.
+// ReMusic core contracts — the design reference for the Dart ports in
+// lib/core/utils/dormancy_formula.dart, lib/core/utils/priority_formula.dart
+// and lib/core/motion/ui_moment.dart.
 //
 // The hosted Windows machine has no Rattle/Bazel toolchain, so the verdict is
 // recorded as UNVERIFIED (Rattle toolchain absent) in rattle/README.md. The
