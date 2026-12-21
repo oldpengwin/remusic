@@ -24,7 +24,7 @@ SongModel song(
     );
 
 void main() {
-  group('DormancyFormula (Rattle contract)', () {
+  group('DormancyFormula', () {
     test('rank rewards age and penalises plays', () {
       expect(DormancyFormula.rank(days_saved: 1, play_count: 0), 1000);
       expect(DormancyFormula.rank(days_saved: 10, play_count: 0), 10000);

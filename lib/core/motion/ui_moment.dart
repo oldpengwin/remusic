@@ -1,5 +1,5 @@
 /// The 36 interaction primitives from the UI Moments reel. The ordering is the
-/// Rattle `Moment` enum order and the 1-based index is exposed by [index].
+/// The `Moment` enum order and the 1-based index is exposed by [index].
 enum UiMoment {
   orbitPair,
   switchToggle,
