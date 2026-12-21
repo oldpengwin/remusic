@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+
 import '../../../core/constants/app_colors.dart';
 
-
+/// Directional edge light for a drag. The glow is a hint, not a button: it
+/// grows with drag distance and never blocks the card.
 class EdgeGlowOverlay extends StatelessWidget {
   final double drag_x;
 
@@ -10,54 +12,50 @@ class EdgeGlowOverlay extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final intensity = (drag_x.abs() / 120).clamp(0.0, 1.0);
-    final base      = 0.18;
-    final max_add   = 0.62;
+    final deleteOpacity = (0.12 + (drag_x < 0 ? intensity * 0.65 : 0)).clamp(0.0, 0.8);
+    final keepOpacity = (0.12 + (drag_x > 0 ? intensity * 0.65 : 0)).clamp(0.0, 0.8);
 
-    final delete_opacity = drag_x < 0 ? base + intensity * max_add : base;
-    final keep_opacity   = drag_x > 0 ? base + intensity * max_add : base;
-
-    return Stack(
-      children: [
-        // Left — delete glow
-        Positioned(
-          left: 0, top: 0, bottom: 0,
-          child: IgnorePointer(
-            child: Container(
-              width: 80,
+    return IgnorePointer(
+      child: Stack(
+        children: [
+          Positioned(
+            left: 0,
+            top: 0,
+            bottom: 0,
+            width: 86,
+            child: DecoratedBox(
               decoration: BoxDecoration(
                 gradient: LinearGradient(
                   begin: Alignment.centerLeft,
-                  end:   Alignment.centerRight,
+                  end: Alignment.centerRight,
                   colors: [
-                    AppColors.glow_delete(context).withOpacity(delete_opacity),
+                    AppColors.glow_delete(context).withValues(alpha: deleteOpacity),
                     Colors.transparent,
                   ],
                 ),
               ),
             ),
           ),
-        ),
-
-        // Right — keep glow
-        Positioned(
-          right: 0, top: 0, bottom: 0,
-          child: IgnorePointer(
-            child: Container(
-              width: 80,
+          Positioned(
+            right: 0,
+            top: 0,
+            bottom: 0,
+            width: 86,
+            child: DecoratedBox(
               decoration: BoxDecoration(
                 gradient: LinearGradient(
                   begin: Alignment.centerRight,
-                  end:   Alignment.centerLeft,
+                  end: Alignment.centerLeft,
                   colors: [
-                    AppColors.glow_keep(context).withOpacity(keep_opacity),
+                    AppColors.glow_keep(context).withValues(alpha: keepOpacity),
                     Colors.transparent,
                   ],
                 ),
               ),
             ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

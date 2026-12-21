@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
@@ -60,8 +61,13 @@ class AudioAnalysisService {
     try {
       await stop_preview();
       await _preview_player.setUrl(song.preview_url!);
-      await _preview_player.play();
       _preview_playing = true;
+      // just_audio's play() future completes when playback stops, not when it
+      // starts. Do not await it or the preview button stays in loading forever.
+      unawaited(_preview_player.play().catchError((Object error, StackTrace stack) {
+        _preview_playing = false;
+        debugPrint('Preview playback error: $error\n$stack');
+      }));
       return true;
     } catch (e) {
       debugPrint('Preview playback error: $e');
@@ -78,8 +84,11 @@ class AudioAnalysisService {
     try {
       await stop_preview();
       await _preview_player.setUrl(url);
-      await _preview_player.play();
       _preview_playing = true;
+      unawaited(_preview_player.play().catchError((Object error, StackTrace stack) {
+        _preview_playing = false;
+        debugPrint('Preview URL playback error: $error\n$stack');
+      }));
       return true;
     } catch (e) {
       debugPrint('Preview URL playback error: $e');
@@ -114,8 +123,11 @@ class AudioAnalysisService {
   Future<void> play_cleanser() async {
     try {
       await _cleanser_player.setAsset('assets/audio/ear_bath_ambient.mp3');
-      await _cleanser_player.play();
       _cleanser_playing = true;
+      unawaited(_cleanser_player.play().catchError((Object error, StackTrace stack) {
+        _cleanser_playing = false;
+        debugPrint('Cleanser audio error: $error\n$stack');
+      }));
     } catch (e) {
       debugPrint('Cleanser audio error: $e');
       _cleanser_playing = false;
@@ -355,37 +367,6 @@ class AudioAnalysisService {
     // return features;
     debugPrint('Essentia FFI: not yet activated — compile native library first');
     return null;
-  }
-
-  // ── Essentia result mapper ────────────────────────────────────────────────
-
-  // Maps Essentia output (WASM or FFI) into AudioFeaturesModel.
-  // Essentia populates only the 4 core dimensions + bpm + musical_key.
-  // Extended mood / genre / rhythm / MIREX columns are left at defaults (0.5/null)
-  // — they will be filled if an AcousticBrainz row exists for the same track.
-  // source_priority = 2 so Essentia data supersedes both AB (0) and packets (1).
-
-  AudioFeaturesModel? _map_essentia_result(
-    String               spotify_id,
-    Map<String, dynamic> result,
-  ) {
-    try {
-      return AudioFeaturesModel(
-        spotify_id:      spotify_id,
-        valence:         _to_double(result['valence'],      0.5).clamp(0.0, 1.0),
-        energy:          _to_double(result['energy'],       0.5).clamp(0.0, 1.0),
-        danceability:    _to_double(result['danceability'], 0.5).clamp(0.0, 1.0),
-        acousticness:    _to_double(result['acousticness'], 0.5).clamp(0.0, 1.0),
-        bpm:             result['bpm']   != null ? (result['bpm'] as num).toDouble() : null,
-        musical_key:     result['key']   as int?,  // Essentia returns 'key' (0-11)
-        source:          'essentia',
-        source_priority: 2,
-        last_updated:    DateTime.now().millisecondsSinceEpoch,
-      );
-    } catch (e) {
-      debugPrint('Essentia result mapping error: $e');
-      return null;
-    }
   }
 
   // ── Preview download / cleanup ────────────────────────────────────────────

@@ -6,6 +6,9 @@ import 'package:in_app_purchase_storekit/store_kit_wrappers.dart';
 
 import '../data/secure/keychain_service.dart';
 import '../data/local/database_helper.dart';
+import 'iap_restore_coordinator.dart';
+
+export 'iap_restore_coordinator.dart';
 
 // In-App Purchase service — StoreKit 2 on iOS, Google Play Billing on Android.
 //
@@ -41,16 +44,59 @@ class IapService {
   bool _is_available      = false;
   ProductDetails? _product;
 
-  // Callbacks — set by view models that need to react to purchase events
-  void Function(bool is_premium)? on_premium_changed;
-  void Function(String error)?     on_purchase_error;
-  void Function()?                 on_restore_empty;
+  // Multiple view models care about premium, purchase errors and cancellation.
+  // Listeners let every owner stay in sync and let each owner remove only its
+  // own callback instead of clobbering the others.
+  final Set<void Function(bool)> _premium_listeners = {};
+  final Set<void Function(String)> _error_listeners = {};
+  final Set<void Function()> _cancel_listeners = {};
+  final IapRestoreCoordinator _restore = IapRestoreCoordinator();
+
+  void add_premium_listener(void Function(bool) listener) =>
+      _premium_listeners.add(listener);
+
+  void remove_premium_listener(void Function(bool) listener) =>
+      _premium_listeners.remove(listener);
+
+  void add_error_listener(void Function(String) listener) =>
+      _error_listeners.add(listener);
+
+  void remove_error_listener(void Function(String) listener) =>
+      _error_listeners.remove(listener);
+
+  void add_cancel_listener(void Function() listener) =>
+      _cancel_listeners.add(listener);
+
+  void remove_cancel_listener(void Function() listener) =>
+      _cancel_listeners.remove(listener);
+
+  void _notify_premium(bool value) {
+    for (final listener in List.of(_premium_listeners)) {
+      listener(value);
+    }
+  }
+
+  void _notify_error(String message) {
+    for (final listener in List.of(_error_listeners)) {
+      listener(message);
+    }
+  }
+
+  void _notify_cancelled() {
+    for (final listener in List.of(_cancel_listeners)) {
+      listener();
+    }
+  }
 
   // ── Init ──────────────────────────────────────────────────────────────────
 
   Future<void> init() async {
-    // Restore premium status from Keychain on startup
-    _is_premium = await KeychainService.is_premium();
+    // Restore premium status from both stores. Keychain normally survives a
+    // reinstall; SQLite is the local fallback when Keychain access fails.
+    final keychainPremium = await KeychainService.is_premium();
+    final sqlitePremium =
+        (await DatabaseHelper.read_state(AppStateKeys.is_premium)) == 'true';
+    _is_premium = keychainPremium || sqlitePremium;
 
     _is_available = await _iap.isAvailable();
     if (!_is_available) {
@@ -102,21 +148,21 @@ class IapService {
   /// Returns false if IAP is unavailable or product not loaded.
   Future<bool> purchase() async {
     if (!_is_available) {
-      on_purchase_error?.call('Purchases are not available on this device.');
+      _notify_error('Purchases are not available on this device.');
       return false;
     }
 
     if (_product == null) {
       await _load_product();
       if (_product == null) {
-        on_purchase_error?.call('Unable to load product. Please try again.');
+        _notify_error('Unable to load product. Please try again.');
         return false;
       }
     }
 
     if (_is_premium) {
-      // Already premium — treat as success
-      on_premium_changed?.call(true);
+      // Already premium — treat as success.
+      _notify_premium(true);
       return true;
     }
 
@@ -124,22 +170,28 @@ class IapService {
       final param = PurchaseParam(productDetails: _product!);
       return await _iap.buyNonConsumable(purchaseParam: param);
     } catch (e) {
-      on_purchase_error?.call('Purchase failed. Please try again.');
-      debugPrint('IAP purchase error: $e');
+      _notify_error('Purchase failed. Please try again.');
+      debugPrint('IAP purchase start error: ${e.runtimeType}');
       return false;
     }
   }
 
-  /// Restores previous purchases.
-  /// Triggers on_premium_changed if a previous purchase is found.
-  /// Triggers on_restore_empty if nothing is found.
-  Future<void> restore() async {
-    if (!_is_available) return;
-    try {
-      await _iap.restorePurchases();
-    } catch (e) {
-      debugPrint('IAP restore error: $e');
-    }
+  /// Restores previous purchases and resolves when the stream reports one, or
+  /// with a terminal store result. Bounded by [timeout].
+  ///
+  /// The completer is captured locally before `restorePurchases()` because the
+  /// purchase stream can report a restored transaction while that future is
+  /// still in flight.
+  Future<IapRestoreResult> restore_and_resolve({
+    Duration timeout = const Duration(seconds: 8),
+  }) async {
+    if (!_is_available) return IapRestoreResult.unavailable;
+    if (_is_premium) return IapRestoreResult.restored;
+
+    return _restore.run(
+      _iap.restorePurchases,
+      timeout: timeout,
+    );
   }
 
   // ── Purchase stream handler ───────────────────────────────────────────────
@@ -160,15 +212,17 @@ class IapService {
         break;
 
       case PurchaseStatus.error:
-        final msg = purchase.error?.message ?? 'Unknown error';
-        debugPrint('IAP error: $msg');
-        on_purchase_error?.call(msg);
+        debugPrint('IAP purchase stream reported an error');
+        _notify_error('The purchase didn’t complete. Please try again.');
+        _finish_restore(IapRestoreResult.failed);
         if (purchase.pendingCompletePurchase) {
           await _iap.completePurchase(purchase);
         }
         break;
 
       case PurchaseStatus.canceled:
+        _finish_restore(IapRestoreResult.failed);
+        _notify_cancelled();
         // User cancelled — no action needed
         if (purchase.pendingCompletePurchase) {
           await _iap.completePurchase(purchase);
@@ -203,9 +257,12 @@ class IapService {
       await _iap.completePurchase(purchase);
     }
 
-    on_premium_changed?.call(true);
+    _finish_restore(IapRestoreResult.restored);
+    _notify_premium(true);
     debugPrint('IAP: premium granted via ${purchase.status.name}');
   }
+
+  void _finish_restore(IapRestoreResult result) => _restore.complete(result);
 
   // ── State accessors ───────────────────────────────────────────────────────
 

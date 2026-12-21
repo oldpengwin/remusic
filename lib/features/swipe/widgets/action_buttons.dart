@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
-import '../../../core/constants/app_colors.dart';
-import '../../../core/constants/app_dimensions.dart';
 
+import '../../../core/constants/app_colors.dart';
+import '../../../core/constants/app_text_styles.dart';
+import '../../../core/theme/app_tokens.dart';
+import '../../../shared/widgets/tab_bar_widget.dart';
 
 class ActionButtons extends StatelessWidget {
   final VoidCallback on_delete;
@@ -15,43 +17,37 @@ class ActionButtons extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bottom_inset = MediaQuery.of(context).padding.bottom;
-
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
     return Padding(
-      padding: EdgeInsets.only(
-        left:   52,
-        right:  52,
-        top:    12,
-        // Sit above the tab bar + safe area
-        bottom: bottom_inset + AppDimensions.tab_bar_height + 12,
+      padding: EdgeInsets.fromLTRB(
+        AppSpacing.xl,
+        AppSpacing.sm,
+        AppSpacing.xl,
+        bottomInset + kTabBarSpace - 8,
       ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          // Delete button
-          Semantics(
-            label:  'Delete song',
-            button: true,
-            child: _ActionBtn(
-              icon:     Icons.close_rounded,
-              color:    AppColors.delete_red(context),
-              fg:       Colors.white,
-              on_tap:   on_delete,
-            ),
+          _ActionButton(
+            label: 'Clear',
+            tooltip: 'Clear this song from your library',
+            color: AppColors.negative(context),
+            foreground: AppColors.isDark(context)
+                ? const Color(0xFF230A10)
+                : Colors.white,
+            icon: Icons.close_rounded,
+            onTap: on_delete,
           ),
-
-          const SizedBox(width: 52),
-
-          // Keep button
-          Semantics(
-            label:  'Keep song',
-            button: true,
-            child: _ActionBtn(
-              icon:     Icons.favorite_rounded,
-              color:    AppColors.keep_green(context),
-              fg:       const Color(0xFFC2C5AA),
-              on_tap:   on_keep,
-            ),
+          const SizedBox(width: AppSpacing.xxxl),
+          _ActionButton(
+            label: 'Keep',
+            tooltip: 'Keep this song in your library',
+            color: AppColors.positive(context),
+            foreground: AppColors.isDark(context)
+                ? const Color(0xFF06221A)
+                : Colors.white,
+            icon: Icons.favorite_rounded,
+            onTap: on_keep,
           ),
         ],
       ),
@@ -59,59 +55,82 @@ class ActionButtons extends StatelessWidget {
   }
 }
 
-class _ActionBtn extends StatefulWidget {
-  final IconData     icon;
-  final Color        color;
-  final Color        fg;
-  final VoidCallback on_tap;
+class _ActionButton extends StatefulWidget {
+  final String label;
+  final String tooltip;
+  final Color color;
+  final Color foreground;
+  final IconData icon;
+  final VoidCallback onTap;
 
-  const _ActionBtn({
-    required this.icon,
+  const _ActionButton({
+    required this.label,
+    required this.tooltip,
     required this.color,
-    required this.fg,
-    required this.on_tap,
+    required this.foreground,
+    required this.icon,
+    required this.onTap,
   });
 
   @override
-  State<_ActionBtn> createState() => _ActionBtnState();
+  State<_ActionButton> createState() => _ActionButtonState();
 }
 
-class _ActionBtnState extends State<_ActionBtn>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _ctrl = AnimationController(
-    vsync:      this,
-    duration:   const Duration(milliseconds: 100),
-    lowerBound: 0.88,
-    upperBound: 1.0,
-    value:      1.0,
-  );
-
-  @override
-  void dispose() { _ctrl.dispose(); super.dispose(); }
+class _ActionButtonState extends State<_ActionButton> {
+  bool _pressed = false;
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTapDown:   (_) => _ctrl.reverse(),
-      onTapUp:     (_) { _ctrl.forward(); widget.on_tap(); },
-      onTapCancel: ()  => _ctrl.forward(),
-      child: ScaleTransition(
-        scale: _ctrl,
-        child: Container(
-          width:  AppDimensions.action_btn,
-          height: AppDimensions.action_btn,
-          decoration: BoxDecoration(
-            color:  widget.color,
-            shape:  BoxShape.circle,
-            boxShadow: [
-              BoxShadow(
-                color:      widget.color.withOpacity(0.35),
-                blurRadius: 20,
-                offset:     const Offset(0, 4),
+    final circle = AnimatedScale(
+      scale: _pressed ? 0.92 : 1,
+      duration: AppMotion.instant,
+      curve: AppMotion.enter,
+      child: Container(
+        width: 64,
+        height: 64,
+        decoration: BoxDecoration(
+          color: widget.color,
+          shape: BoxShape.circle,
+          boxShadow: [
+            BoxShadow(
+              color: widget.color.withValues(alpha: 0.26),
+              blurRadius: 24,
+              offset: const Offset(0, 10),
+            ),
+          ],
+        ),
+        child: Center(
+          child: Icon(widget.icon, size: 27, color: widget.foreground),
+        ),
+      ),
+    );
+
+    return Semantics(
+      button: true,
+      label: widget.tooltip,
+      child: Tooltip(
+        message: widget.tooltip,
+        child: Column(
+          children: [
+            Material(
+              color: Colors.transparent,
+              shape: const CircleBorder(),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                customBorder: const CircleBorder(),
+                onTap: widget.onTap,
+                splashColor: Colors.transparent,
+                highlightColor: Colors.transparent,
+                onHighlightChanged: (value) {
+                  if (value == _pressed) return;
+                  setState(() => _pressed = value);
+                },
+                child: circle,
               ),
-            ],
-          ),
-          child: Icon(widget.icon, size: 26, color: widget.fg),
+            ),
+            const SizedBox(height: 7),
+            Text(widget.label, style: AppTextStyles.label_small(context)),
+          ],
         ),
       ),
     );

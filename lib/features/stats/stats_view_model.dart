@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../domain/repositories/decision_repository.dart';
 import '../../domain/repositories/song_repository.dart';
 import '../../services/iap_service.dart';
+import '../../core/utils/dormancy_formula.dart';
 import '../../core/utils/priority_formula.dart';
 
 class StatsState {
@@ -37,7 +38,7 @@ class StatsState {
       PriorityFormula.free_tier_remaining(total_decisions);
 
   bool get show_upgrade_cta =>
-      !is_premium && total_decisions >= 300;
+      !PriorityFormula.can_decide(total_decisions: total_decisions, premium: is_premium);
 
   StatsState copy_with({
     int?    total_decisions,
@@ -149,14 +150,14 @@ class StatsViewModel extends AsyncNotifier<StatsState> {
       list.add(const AchievementItem(
         icon_name:   'star',
         name:        'Fresh Start',
-        description: 'Cleaned 50%+ of library',
+        description: 'Cleared half of reviewed songs',
       ));
     }
-    if (total >= 300) {
-      list.add(const AchievementItem(
+    if (total >= DormancyFormula.freeLimit) {
+      list.add(AchievementItem(
         icon_name:   'trophy',
         name:        'Committed',
-        description: 'Reached 300 decisions',
+        description: 'Reached ${DormancyFormula.freeLimit} decisions',
       ));
     }
 

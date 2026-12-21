@@ -1,24 +1,23 @@
 import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+
 import '../../../core/constants/app_dimensions.dart';
+import '../../../core/theme/app_tokens.dart';
 import '../../../core/utils/haptics_util.dart';
 import '../../../data/models/song_model.dart';
 import 'song_card.dart';
 
-// Handles drag physics and the swipe gesture for the song card.
-// Reports decisions back via onDelete / onKeep callbacks.
-// The card translates and rotates during drag, then flies off-screen on commit.
-// Edge glow intensity is reported via onGlowUpdate so EdgeGlowOverlay
-// can update independently without rebuilding this widget.
-
+/// Drag physics for the sleeve. The card follows the finger, a threshold haptic
+/// fires once, and the decision is committed only after the sleeve has left.
 class SwipeCardStack extends StatefulWidget {
-  final SongModel?         song;
-  final bool               is_playing;
-  final VoidCallback       on_play_tap;
-  final VoidCallback       on_delete;
-  final VoidCallback       on_keep;
+  final SongModel? song;
+  final bool is_playing;
+  final VoidCallback on_play_tap;
+  final VoidCallback on_delete;
+  final VoidCallback on_keep;
   final void Function(double drag_x) on_drag_update;
-  final bool               vibration_enabled;
+  final bool vibration_enabled;
 
   const SwipeCardStack({
     super.key,
@@ -32,30 +31,33 @@ class SwipeCardStack extends StatefulWidget {
   });
 
   @override
-  SwipeCardStackState createState() => SwipeCardStackState();
+  State<SwipeCardStack> createState() => SwipeCardStackState();
 }
 
 class SwipeCardStackState extends State<SwipeCardStack>
     with SingleTickerProviderStateMixin {
-  double _drag_x    = 0.0;
-  bool   _dragging  = false;
-  bool   _animating = false;
-  bool   _threshold_crossed = false;
+  double _drag_x = 0.0;
+  bool _dragging = false;
+  bool _animating = false;
+  bool _threshold_crossed = false;
 
-  late final AnimationController _fly_ctrl = AnimationController(
-    vsync:    this,
-    duration: Duration(milliseconds: AppDimensions.swipe_anim_ms),
-  );
-
+  late final AnimationController _fly_ctrl;
   late Animation<Offset> _fly_anim;
+
+  @override
+  void initState() {
+    super.initState();
+    _fly_ctrl = AnimationController(
+      vsync: this,
+      duration: Duration(milliseconds: AppDimensions.swipe_anim_ms),
+    );
+  }
 
   @override
   void dispose() {
     _fly_ctrl.dispose();
     super.dispose();
   }
-
-  // ── Gesture handlers ──────────────────────────────────────────────────────
 
   void _on_pan_start(DragStartDetails _) {
     if (_animating) return;
@@ -67,10 +69,7 @@ class SwipeCardStackState extends State<SwipeCardStack>
     if (!_dragging || _animating) return;
     setState(() => _drag_x += details.delta.dx);
     widget.on_drag_update(_drag_x);
-
-    // Fire haptic when crossing threshold — once per gesture
-    if (!_threshold_crossed &&
-        _drag_x.abs() >= AppDimensions.swipe_threshold) {
+    if (!_threshold_crossed && _drag_x.abs() >= AppDimensions.swipe_threshold) {
       _threshold_crossed = true;
       HapticsUtil.swipe_threshold(enabled: widget.vibration_enabled);
     }
@@ -79,30 +78,28 @@ class SwipeCardStackState extends State<SwipeCardStack>
   void _on_pan_end(DragEndDetails details) {
     if (!_dragging || _animating) return;
     _dragging = false;
-
-    if (_drag_x.abs() >= AppDimensions.swipe_threshold) {
-      _commit(_drag_x > 0);
+    final velocity = details.velocity.pixelsPerSecond.dx;
+    if (_drag_x.abs() >= AppDimensions.swipe_threshold ||
+        (velocity.abs() > 900 && _drag_x.sign == velocity.sign)) {
+      _commit(_drag_x > 0 || velocity > 0);
     } else {
       _snap_back();
     }
   }
 
-  // ── Commit swipe ──────────────────────────────────────────────────────────
-
   void _commit(bool is_keep) {
     _animating = true;
-    final dir  = is_keep ? 1.0 : -1.0;
-
+    final dir = is_keep ? 1.0 : -1.0;
     _fly_anim = Tween<Offset>(
       begin: Offset(_drag_x, 0),
-      end:   Offset(dir * AppDimensions.swipe_exit_offset, _drag_x * 0.05),
-    ).animate(CurvedAnimation(parent: _fly_ctrl, curve: Curves.easeOutCubic));
+      end: Offset(dir * AppDimensions.swipe_exit_offset, _drag_x * 0.05),
+    ).animate(CurvedAnimation(parent: _fly_ctrl, curve: AppMotion.enter));
 
     _fly_ctrl.forward(from: 0).then((_) {
       if (!mounted) return;
       _fly_ctrl.reset();
       setState(() {
-        _drag_x    = 0;
+        _drag_x = 0;
         _animating = false;
       });
       widget.on_drag_update(0);
@@ -117,21 +114,19 @@ class SwipeCardStackState extends State<SwipeCardStack>
   void _snap_back() {
     _fly_anim = Tween<Offset>(
       begin: Offset(_drag_x, 0),
-      end:   Offset.zero,
-    ).animate(CurvedAnimation(parent: _fly_ctrl, curve: Curves.elasticOut));
+      end: Offset.zero,
+    ).animate(CurvedAnimation(parent: _fly_ctrl, curve: AppMotion.enter));
 
     _fly_ctrl.forward(from: 0).then((_) {
       if (!mounted) return;
       _fly_ctrl.reset();
       setState(() {
-        _drag_x    = 0;
+        _drag_x = 0;
         _animating = false;
       });
       widget.on_drag_update(0);
     });
   }
-
-  // ── Button-triggered swipes ───────────────────────────────────────────────
 
   void trigger_delete() {
     if (_animating) return;
@@ -145,34 +140,31 @@ class SwipeCardStackState extends State<SwipeCardStack>
     _commit(true);
   }
 
-  // ── Build ─────────────────────────────────────────────────────────────────
-
   @override
   Widget build(BuildContext context) {
     if (widget.song == null) return const SizedBox.shrink();
 
-    final rotation = _drag_x * AppDimensions.swipe_rotation_factor * (math.pi / 180);
-    final opacity  = (1.0 - (_drag_x.abs() / 300)).clamp(0.55, 1.0);
+    final rotation =
+        _drag_x * AppDimensions.swipe_rotation_factor * (math.pi / 180);
+    final opacity = (1.0 - (_drag_x.abs() / 360)).clamp(0.7, 1.0);
 
-    // During fly animation, use animated offset; during drag, use raw offset
     Widget card = SongCard(
-      song:       widget.song!,
+      song: widget.song!,
       is_playing: widget.is_playing,
-      on_play_tap:widget.on_play_tap,
+      on_play_tap: widget.on_play_tap,
+      drag_x: _drag_x,
     );
 
     if (_animating) {
       card = AnimatedBuilder(
         animation: _fly_ctrl,
         builder: (_, child) {
-          final offset  = _fly_anim.value;
-          final anim_rot= offset.dx * AppDimensions.swipe_rotation_factor * (math.pi / 180);
+          final offset = _fly_anim.value;
+          final anim_rot =
+              offset.dx * AppDimensions.swipe_rotation_factor * (math.pi / 180);
           return Transform.translate(
             offset: offset,
-            child: Transform.rotate(
-              angle: anim_rot,
-              child: child,
-            ),
+            child: Transform.rotate(angle: anim_rot, child: child),
           );
         },
         child: card,
@@ -181,16 +173,16 @@ class SwipeCardStackState extends State<SwipeCardStack>
       card = Transform.translate(
         offset: Offset(_drag_x, 0),
         child: Transform.rotate(
-          angle:   rotation,
-          child:   Opacity(opacity: opacity, child: card),
+          angle: rotation,
+          child: Opacity(opacity: opacity, child: card),
         ),
       );
     }
 
     return GestureDetector(
-      onPanStart:  _on_pan_start,
+      onPanStart: _on_pan_start,
       onPanUpdate: _on_pan_update,
-      onPanEnd:    _on_pan_end,
+      onPanEnd: _on_pan_end,
       child: card,
     );
   }

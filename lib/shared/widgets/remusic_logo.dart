@@ -180,12 +180,7 @@ class _LogoPainter extends CustomPainter {
     _draw_note(canvas, paint, n3x, n3y, head_rx, head_ry, stem_w, stem_h,
         angle: 0.0, flip: true);
 
-    // Beam connecting all three (horizontal bar at top of stems)
-    final beam_paint = Paint()
-      ..color = fg
-      ..style = PaintingStyle.fill
-      ..strokeWidth = stem_w;
-
+    // Beam connecting all three (horizontal bar at top of stems).
     final beam_rect = RRect.fromRectAndRadius(
       Rect.fromCenter(
         center: Offset(cx, cy - s * 0.03),

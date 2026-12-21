@@ -9,7 +9,7 @@ class AppStrings {
   static const String app_name        = 'ReMusic';
   static const String app_tagline     = 'Rejuvenate your music palette.';
   static const String app_subtitle    = 'Clean out the forgotten, rediscover what you love.';
-  static const String app_version     = '1.0.0';
+  static const String app_version     = '1.1.0';
   static const String app_bundle_id   = 'com.remusic.app';
   static const String built_by        = 'Made with ♪ by remusic';
   static const String privacy_email   = 'privacy@remusic.app';
@@ -125,6 +125,8 @@ class AppStrings {
   static const String settings_not_connected  = 'Not connected';
   static const String settings_privacy        = 'Privacy Policy';
   static const String settings_terms          = 'Terms of Service';
+  static const String terms_url =
+      'https://www.apple.com/legal/internet-services/itunes/dev/stdeula/';
   static const String settings_upgrade_btn    = 'Upgrade to Premium';
   static const String settings_decisions_fmt  = '{n} decisions';
 
@@ -181,7 +183,7 @@ class AppStrings {
   static const String taste_energy          = 'Energy';
   static const String taste_danceability    = 'Danceability';
   static const String taste_acoustic        = 'Acoustic';
-  static const String sliders_title         = 'Search Preferences';
+  static const String sliders_title         = 'Shape the search';
   static const String sliders_body          =
       'Adjust how much each feature matters in recommendations';
   static const String weight_happiness      = 'Happiness Weight';

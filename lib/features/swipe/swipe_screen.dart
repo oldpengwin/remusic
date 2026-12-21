@@ -4,15 +4,19 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_dimensions.dart';
+import '../../core/constants/app_text_styles.dart';
+import '../../core/motion/ui_moment.dart';
 import '../../core/router/app_router.dart';
-import '../../shared/widgets/remusic_logo.dart';
+import '../../core/theme/app_tokens.dart';
+import '../../shared/widgets/moments/moment_glyph.dart';
 import '../../shared/widgets/remusic_button.dart';
+import '../../shared/widgets/remusic_logo.dart';
 import '../../shared/widgets/toast_overlay.dart';
 import 'swipe_view_model.dart';
-import 'widgets/swipe_card_stack.dart';
-import 'widgets/decision_counter.dart';
 import 'widgets/action_buttons.dart';
+import 'widgets/decision_counter.dart';
 import 'widgets/edge_glow_overlay.dart';
+import 'widgets/swipe_card_stack.dart';
 
 class SwipeScreen extends ConsumerStatefulWidget {
   const SwipeScreen({super.key});
@@ -22,16 +26,15 @@ class SwipeScreen extends ConsumerStatefulWidget {
 }
 
 class _SwipeScreenState extends ConsumerState<SwipeScreen> {
-  final _toast_ctrl  = ToastOverlayController();
+  final _toast_ctrl = ToastOverlayController();
   final _card_key = GlobalKey<SwipeCardStackState>();
-  double _drag_x     = 0.0;
-  bool   _is_playing = false;
+  double _drag_x = 0.0;
+  bool _is_playing = false;
 
   @override
   Widget build(BuildContext context) {
     final vm_state = ref.watch(swipe_view_model_provider);
 
-    // React to toast state changes
     ref.listen(swipe_view_model_provider, (_, next) {
       next.whenData((s) {
         if (s.toast != null) {
@@ -45,205 +48,342 @@ class _SwipeScreenState extends ConsumerState<SwipeScreen> {
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: vm_state.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error:   (e, _) => Center(
-          child: Text('Error loading library: $e',
-              style: TextStyle(
-                fontFamily: 'Monomakh',
-                color: AppColors.text1(context),
-              )),
+        loading: () => const _SwipeLoader(),
+        error: (error, stack) => _SwipeError(
+          onRetry: () => ref.invalidate(swipe_view_model_provider),
         ),
-        data: (state) => _build_content(context, state),
+        data: (state) => _buildContent(context, state),
       ),
     );
   }
 
-  Widget _build_content(BuildContext context, SwipeState state) {
+  Widget _buildContent(BuildContext context, SwipeState state) {
     final vm = ref.read(swipe_view_model_provider.notifier);
+    final gated = state.session.free_tier_exhausted;
+    final hasCard = !gated && !state.stack_exhausted && state.current_song != null;
 
     return Stack(
       children: [
-        // ── Edge glow ──────────────────────────────────────────────────────
         EdgeGlowOverlay(drag_x: _drag_x),
-
-        // ── Main layout ────────────────────────────────────────────────────
         SafeArea(
           bottom: false,
           child: Column(
             children: [
-              // Header
-              _SwipeHeader(
-                on_stats:    () => context.push(AppRoutes.stats),
-                on_settings: () => context.push(AppRoutes.settings),
-              ),
-
-              const SizedBox(height: 4),
-
-              // Decision counter
-              DecisionCounter(session: state.session),
-
-              const SizedBox(height: 8),
-
-              // Card stage
-              Expanded(
-                child: Center(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppDimensions.screen_h_padding,
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppDimensions.screen_h_padding,
+                  AppSpacing.xs,
+                  AppDimensions.screen_h_padding,
+                  AppSpacing.xs,
+                ),
+                child: Row(
+                  children: [
+                    const RemusicLogo(size: LogoSize.small),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('Clear', style: AppTextStyles.h2(context)),
+                          Text(
+                            'Forgotten songs first',
+                            style: AppTextStyles.body_small(context),
+                          ),
+                        ],
+                      ),
                     ),
-                    child: state.stack_exhausted
-                        ? _ExhaustedState()
-                        : state.current_song == null
-                            ? const CircularProgressIndicator()
-                            : SwipeCardStack(
-                                key:               _card_key,
-                                song:              state.current_song,
-                                is_playing:        _is_playing,
-                                on_play_tap:        () { _on_play_tap(vm); },
-                                on_delete:          () { _on_delete(vm); },
-                                on_keep:            () { _on_keep(vm); },
-                                on_drag_update:    (dx) => setState(() => _drag_x = dx),
-                                vibration_enabled: state.vibration_enabled,
-                              ),
-                  ),
+                    RemusicIconButton(
+                      icon: Icons.tune_rounded,
+                      semantic_label: 'Open settings',
+                      filled: true,
+                      onTap: () => context.push(AppRoutes.settings),
+                    ),
+                  ],
                 ),
               ),
-
-              // Action buttons
-              if (!state.stack_exhausted && state.current_song != null)
+              const SizedBox(height: AppSpacing.xs),
+              DecisionCounter(session: state.session),
+              Expanded(
+                child: gated
+                    ? _PaywallGate(
+                        onUnlock: () => context.push(AppRoutes.payment),
+                      )
+                    : state.stack_exhausted
+                        ? _ExhaustedState(
+                            onDiscover: () => context.go(AppRoutes.discover),
+                            onRefresh: () =>
+                                ref.invalidate(swipe_view_model_provider),
+                          )
+                        : state.current_song == null
+                        ? const _SwipeLoader()
+                        : Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: AppDimensions.screen_h_padding,
+                            ),
+                            child: Center(
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: Alignment.center,
+                                child: SizedBox(
+                                  width: 340,
+                                  height: 480,
+                                  child: Stack(
+                                    children: [
+                                      Positioned.fill(
+                                        child: Transform.translate(
+                                          offset: const Offset(0, 12),
+                                          child: Transform.scale(
+                                            scale: 0.96,
+                                            child: DecoratedBox(
+                                              decoration: BoxDecoration(
+                                                color: AppColors.surfaceAlt(context),
+                                                borderRadius: BorderRadius.circular(
+                                                  AppDimensions.card_border_r,
+                                                ),
+                                                border: Border.all(
+                                                  color: AppColors.line(context),
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                      SwipeCardStack(
+                                        key: _card_key,
+                                        song: state.current_song,
+                                        is_playing: _is_playing,
+                                        on_play_tap: () => _onPlayTap(vm),
+                                        on_delete: () => _onDelete(vm),
+                                        on_keep: () => _onKeep(vm),
+                                        on_drag_update: (dx) =>
+                                            setState(() => _drag_x = dx),
+                                        vibration_enabled: state.vibration_enabled,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+              ),
+              if (hasCard)
                 ActionButtons(
                   on_delete: () => _card_key.currentState?.trigger_delete(),
-                  on_keep:   () => _card_key.currentState?.trigger_keep(),
-                ),
+                  on_keep: () => _card_key.currentState?.trigger_keep(),
+                )
+              else
+                SizedBox(height: MediaQuery.paddingOf(context).bottom + 70),
             ],
           ),
         ),
-
-        // ── Toast ──────────────────────────────────────────────────────────
         ToastOverlay(controller: _toast_ctrl),
       ],
     );
   }
 
-  // ── Action handlers ───────────────────────────────────────────────────────
-
-  Future<void> _on_delete(SwipeViewModel vm) async {
-    setState(() { _drag_x = 0; _is_playing = false; });
+  Future<void> _onDelete(SwipeViewModel vm) async {
+    setState(() {
+      _drag_x = 0;
+      _is_playing = false;
+    });
     final result = await vm.on_delete();
-    _handle_result(result);
+    _handleResult(result);
   }
 
-  Future<void> _on_keep(SwipeViewModel vm) async {
-    setState(() { _drag_x = 0; _is_playing = false; });
+  Future<void> _onKeep(SwipeViewModel vm) async {
+    setState(() {
+      _drag_x = 0;
+      _is_playing = false;
+    });
     final result = await vm.on_keep();
-    _handle_result(result);
+    _handleResult(result);
   }
 
-  void _handle_result(SwipeResult result) {
+  void _handleResult(SwipeResult result) {
     if (!mounted) return;
     switch (result) {
       case SwipeResult.cleanser:
         context.push(AppRoutes.cleanser);
-        break;
       case SwipeResult.paywall:
         context.push(AppRoutes.payment);
-        break;
       case SwipeResult.none:
       case SwipeResult.no_song:
         break;
     }
   }
 
-  Future<void> _on_play_tap(SwipeViewModel vm) async {
-    final now_playing = await vm.toggle_preview();
-    if (mounted) setState(() => _is_playing = now_playing);
-  }
-
-  // Wrapper to pass vm into callback
-  void _on_play_tap_wrapper() {
-    final vm = ref.read(swipe_view_model_provider.notifier);
-    _on_play_tap(vm);
+  Future<void> _onPlayTap(SwipeViewModel vm) async {
+    final nowPlaying = await vm.toggle_preview();
+    if (mounted) setState(() => _is_playing = nowPlaying);
   }
 }
 
-// ── Header ────────────────────────────────────────────────────────────────────
-
-class _SwipeHeader extends StatelessWidget {
-  final VoidCallback on_stats;
-  final VoidCallback on_settings;
-
-  const _SwipeHeader({
-    required this.on_stats,
-    required this.on_settings,
-  });
+class _SwipeLoader extends StatelessWidget {
+  const _SwipeLoader();
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppDimensions.screen_h_padding,
-        vertical:   12,
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          const RemusicLogo(size: LogoSize.small, show_wordmark: true),
-          Row(
-            children: [
-              RemusicIconButton(
-                icon:             Icons.bar_chart_rounded,
-                on_tap:           on_stats,
-                semantics_label:  'View your stats',
-              ),
-              const SizedBox(width: 10),
-              RemusicIconButton(
-                icon:             Icons.tune_rounded,
-                on_tap:           on_settings,
-                semantics_label:  'Open settings',
-              ),
-            ],
+          MomentGlyph(
+            moment: UiMoment.dotRing,
+            size: 40,
+            color: AppColors.accent(context),
+            initialActive: true,
+            loop: true,
+            interactive: false,
           ),
+          const SizedBox(height: AppSpacing.sm),
+          Text('Shuffling your forgotten songs…', style: AppTextStyles.body_small(context)),
         ],
       ),
     );
   }
 }
 
-// ── Exhausted state ───────────────────────────────────────────────────────────
+class _SwipeError extends StatelessWidget {
+  final VoidCallback onRetry;
 
-class _ExhaustedState extends StatelessWidget {
+  const _SwipeError({required this.onRetry});
+
   @override
   Widget build(BuildContext context) {
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        Icon(
-          Icons.check_circle_rounded,
-          size:  72,
-          color: AppColors.keep_green(context),
-        ),
-        const SizedBox(height: 20),
-        Text(
-          'All caught up!',
-          style: TextStyle(
-            fontFamily:  'Monomakh',
-            fontSize:    26,
-            fontWeight:  FontWeight.w500,
-            color:       AppColors.text1(context),
+    return SafeArea(
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.xl),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.cloud_off_rounded,
+                size: 42,
+                color: AppColors.inkMuted(context),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              Text('We couldn’t open your library.', style: AppTextStyles.h3(context)),
+              const SizedBox(height: AppSpacing.xs),
+              Text(
+                'Your data is still on this device. Try loading the stack again.',
+                textAlign: TextAlign.center,
+                style: AppTextStyles.body_small(context),
+              ),
+              const SizedBox(height: AppSpacing.lg),
+              RemusicButton(
+                label: 'Try again',
+                variant: ButtonVariant.secondary,
+                onTap: onRetry,
+                expand: false,
+              ),
+            ],
           ),
         ),
-        const SizedBox(height: 10),
-        Text(
-          'Your library is clean for now.\nNew songs will appear as you save them.',
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            fontFamily: 'Monomakh',
-            fontSize:   15,
-            color:      AppColors.text3(context),
-            height:     1.6,
-          ),
+      ),
+    );
+  }
+}
+
+class _PaywallGate extends StatelessWidget {
+  final VoidCallback onUnlock;
+
+  const _PaywallGate({required this.onUnlock});
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(AppSpacing.xl),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            MomentGlyph(
+              moment: UiMoment.lock,
+              size: 82,
+              color: AppColors.accent(context),
+              initialActive: true,
+              interactive: false,
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            Text('Three hundred decisions.', style: AppTextStyles.h2(context), textAlign: TextAlign.center),
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              'You’ve cleared ${AppDimensions.free_tier_limit} songs from the queue. Unlock unlimited decisions once and keep going — no subscription.',
+              textAlign: TextAlign.center,
+              style: AppTextStyles.body(context),
+            ),
+            const SizedBox(height: AppSpacing.xl),
+            RemusicButton(
+              label: 'Unlock unlimited · £5.99 once',
+              leading_icon: Icons.lock_open_rounded,
+              onTap: onUnlock,
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              'Your existing decisions stay free and on this device.',
+              style: AppTextStyles.body_small(context),
+              textAlign: TextAlign.center,
+            ),
+          ],
         ),
-      ],
+      ),
+    );
+  }
+}
+
+class _ExhaustedState extends StatelessWidget {
+  final VoidCallback onDiscover;
+  final VoidCallback onRefresh;
+
+  const _ExhaustedState({
+    required this.onDiscover,
+    required this.onRefresh,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = AppColors.accent(context);
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(AppSpacing.xl),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            MomentGlyph(
+              moment: UiMoment.starTrace,
+              size: 76,
+              color: accent,
+              initialActive: true,
+              interactive: false,
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            Text(
+              'All caught up',
+              style: AppTextStyles.h2(context),
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              'Nothing is waiting to be cleared. New saves will appear here as your library changes.',
+              textAlign: TextAlign.center,
+              style: AppTextStyles.body(context),
+            ),
+            const SizedBox(height: AppSpacing.xl),
+            RemusicButton(
+              label: 'Open Discover',
+              leading_icon: Icons.explore_rounded,
+              onTap: onDiscover,
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            RemusicButton(
+              label: 'Check my library again',
+              leading_icon: Icons.refresh_rounded,
+              variant: ButtonVariant.ghost,
+              onTap: onRefresh,
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

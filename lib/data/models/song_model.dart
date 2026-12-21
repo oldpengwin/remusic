@@ -1,4 +1,5 @@
 import '../../core/constants/app_dimensions.dart';
+import '../../core/utils/dormancy_formula.dart';
 
 // Represents a single track in the user's library.
 // All fields map 1:1 to the songs table in database_helper.dart.
@@ -47,15 +48,19 @@ class SongModel {
     this.added_at_ts,
   });
 
-  double get priority_score {
-    if (play_count == 0) return double.infinity;
-    return 1.0 / ((play_count + 1) * days_saved.clamp(1, 9999));
-  }
+  /// The forgotten-library rank normalised to 0..1. Higher = more forgotten.
+  double get priority_score => DormancyFormula.score(
+        days_saved: days_saved,
+        play_count: play_count,
+      );
 
-  String get priority_display {
-    if (priority_score.isInfinite) return '∞';
-    return priority_score.toStringAsFixed(1);
-  }
+  /// 1-100 display value projected from the same Rattle contract.
+  int get dormancy_index => DormancyFormula.index(
+        days_saved: days_saved,
+        play_count: play_count,
+      );
+
+  String get priority_display => '$dormancy_index';
 
   bool get is_protected {
     if (protected_until == null) return false;

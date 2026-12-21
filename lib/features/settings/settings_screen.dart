@@ -1,14 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_dimensions.dart';
 import '../../core/constants/app_strings.dart';
+import '../../core/constants/app_text_styles.dart';
+import '../../core/motion/ui_moment.dart';
 import '../../core/router/app_router.dart';
-import '../../shared/widgets/animated_bg.dart';
-import '../../shared/widgets/remusic_logo.dart';
+import '../../core/theme/app_tokens.dart';
+import '../../shared/widgets/moments/moment_glyph.dart';
 import '../../shared/widgets/remusic_button.dart';
+import '../../shared/widgets/remusic_page.dart';
+import '../../services/iap_service.dart';
 import 'settings_view_model.dart';
 import 'widgets/settings_row.dart';
 
@@ -31,48 +36,25 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final vm_state = ref.watch(settings_view_model_provider);
-
-    // Listen for IAP restore empty — show snackbar
-    ref.listen(settings_view_model_provider, (_, next) {
-      next.whenData((_) {
-        // Any IAP error is handled by IapService.on_purchase_error
-        // wired up in open_iap() and restore_purchases()
-      });
-    });
-
-    return Scaffold(
-      backgroundColor: Colors.transparent,
-      body: Stack(
+    return ReMusicPageScaffold(
+      child: Column(
         children: [
-          const AnimatedBg(),
-          SafeArea(
-            child: Column(
-              children: [
-                // ── Header ─────────────────────────────────────────────────
-                _SettingsHeader(on_back: () => context.pop()),
-
-                // ── Content ────────────────────────────────────────────────
-                Expanded(
-                  child: vm_state.when(
-                    loading: () => const Center(
-                      child: CircularProgressIndicator(),
-                    ),
-                    error: (e, _) => Center(
-                      child: Text(
-                        'Error: $e',
-                        style: TextStyle(
-                          fontFamily: 'Monomakh',
-                          color: AppColors.text1(context),
-                        ),
-                      ),
-                    ),
-                    data: (state) => _SettingsContent(
-                      state: state,
-                      vm:    ref.read(settings_view_model_provider.notifier),
-                    ),
-                  ),
-                ),
-              ],
+          ReMusicHeader(
+            title: 'Settings',
+            subtitle: 'Services, senses and your data.',
+            onBack: () => context.pop(),
+          ),
+          Expanded(
+            child: vm_state.when(
+              loading: () => const _SettingsLoader(),
+              error: (error, stack) => _SettingsError(
+                onRetry: () =>
+                    ref.read(settings_view_model_provider.notifier).refresh(),
+              ),
+              data: (state) => _SettingsContent(
+                state: state,
+                vm: ref.read(settings_view_model_provider.notifier),
+              ),
             ),
           ),
         ],
@@ -81,95 +63,79 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 }
 
-// ── Header ────────────────────────────────────────────────────────────────────
-
-class _SettingsHeader extends StatelessWidget {
-  final VoidCallback on_back;
-  const _SettingsHeader({required this.on_back});
+class _SettingsLoader extends StatelessWidget {
+  const _SettingsLoader();
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppDimensions.screen_h_padding,
-        vertical:   12,
-      ),
-      child: Row(
-        children: [
-          RemusicIconButton(
-            icon:            Icons.arrow_back_ios_new_rounded,
-            on_tap:          on_back,
-            semantics_label: 'Go back',
-          ),
-          const Spacer(),
-          const RemusicLogo(size: LogoSize.small, show_wordmark: true),
-          const Spacer(),
-          const SizedBox(width: AppDimensions.icon_btn),
-        ],
+    return Center(
+      child: MomentGlyph(
+        moment: UiMoment.dotRing,
+        size: 36,
+        color: AppColors.accent(context),
+        initialActive: true,
+        loop: true,
+        interactive: false,
       ),
     );
   }
 }
 
-// ── Content ───────────────────────────────────────────────────────────────────
+class _SettingsError extends StatelessWidget {
+  final VoidCallback onRetry;
+
+  const _SettingsError({required this.onRetry});
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.xl),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('We couldn’t read your settings.', style: AppTextStyles.h3(context)),
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              'They are still saved on this device. Try again.',
+              style: AppTextStyles.body_small(context),
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            RemusicButton(
+              label: 'Try again',
+              variant: ButtonVariant.secondary,
+              expand: false,
+              onTap: onRetry,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
 
 class _SettingsContent extends StatelessWidget {
-  final SettingsState    state;
+  final SettingsState state;
   final SettingsViewModel vm;
 
-  const _SettingsContent({
-    required this.state,
-    required this.vm,
-  });
+  const _SettingsContent({required this.state, required this.vm});
 
   @override
   Widget build(BuildContext context) {
     return SingleChildScrollView(
+      padding: const EdgeInsets.only(bottom: AppSpacing.xxxl),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Title
-          Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppDimensions.screen_h_padding,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  AppStrings.settings_title,
-                  style: TextStyle(
-                    fontFamily:  'Monomakh',
-                    fontSize:    26,
-                    fontWeight:  FontWeight.w500,
-                    color:       AppColors.text1(context),
-                  ),
-                ),
-                Text(
-                  AppStrings.settings_sub,
-                  style: TextStyle(
-                    fontFamily: 'Monomakh',
-                    fontSize:   14,
-                    color:      AppColors.text3(context),
-                  ),
-                ),
-              ],
-            ),
-          ),
-
-          // ── Connected services ──────────────────────────────────────────
-          const SettingsSectionLabel(
-            text: AppStrings.settings_section_services,
-          ),
-
+          const SettingsSectionLabel(text: AppStrings.settings_section_services),
           SettingsGroup(
             rows: [
               SettingsActionRow(
-                icon:         Icons.queue_music_rounded,
-                title:        AppStrings.spotify_name,
-                subtitle:     state.spotify_connected
-                    ? AppStrings.connected_badge
-                    : AppStrings.settings_not_connected,
+                icon: Icons.queue_music_rounded,
+                title: AppStrings.spotify_name,
+                subtitle: state.spotify_connected
+                    ? 'Connected to your saved songs'
+                    : 'Not connected',
                 action_label: state.spotify_connected
                     ? AppStrings.settings_disconnect
                     : AppStrings.settings_connect_action,
@@ -177,15 +143,15 @@ class _SettingsContent extends StatelessWidget {
                     ? vm.disconnect_spotify
                     : () => context.push(AppRoutes.connect),
                 action_color: state.spotify_connected
-                    ? AppColors.text3(context)
+                    ? AppColors.inkMuted(context)
                     : AppColors.accent(context),
               ),
               SettingsActionRow(
-                icon:         Icons.apple_rounded,
-                title:        AppStrings.apple_name,
-                subtitle:     state.apple_connected
-                    ? AppStrings.connected_badge
-                    : AppStrings.settings_not_connected,
+                icon: Icons.apple_rounded,
+                title: AppStrings.apple_name,
+                subtitle: state.apple_connected
+                    ? 'Connected to MusicKit'
+                    : 'Not connected',
                 action_label: state.apple_connected
                     ? AppStrings.settings_disconnect
                     : AppStrings.settings_connect_action,
@@ -193,15 +159,15 @@ class _SettingsContent extends StatelessWidget {
                     ? vm.disconnect_apple
                     : () => context.push(AppRoutes.connect),
                 action_color: state.apple_connected
-                    ? AppColors.text3(context)
+                    ? AppColors.inkMuted(context)
                     : AppColors.accent(context),
               ),
               SettingsActionRow(
-                icon:         Icons.radio_rounded,
-                title:        AppStrings.lastfm_name,
-                subtitle:     state.lastfm_connected
-                    ? AppStrings.connected_badge
-                    : AppStrings.settings_not_connected,
+                icon: Icons.radio_rounded,
+                title: AppStrings.lastfm_name,
+                subtitle: state.lastfm_connected
+                    ? 'Connected for discovery'
+                    : 'Not connected',
                 action_label: state.lastfm_connected
                     ? AppStrings.settings_disconnect
                     : AppStrings.settings_connect_action,
@@ -209,247 +175,174 @@ class _SettingsContent extends StatelessWidget {
                     ? vm.disconnect_lastfm
                     : () => context.push(AppRoutes.connect),
                 action_color: state.lastfm_connected
-                    ? AppColors.text3(context)
+                    ? AppColors.inkMuted(context)
                     : AppColors.accent(context),
               ),
             ],
           ),
-
-          // ── App settings ────────────────────────────────────────────────
-          const SettingsSectionLabel(
-            text: AppStrings.settings_section_app,
-          ),
-
+          const SettingsSectionLabel(text: AppStrings.settings_section_app),
           SettingsGroup(
             rows: [
               SettingsToggleRow(
-                icon:       Icons.notifications_rounded,
-                title:      AppStrings.settings_notifications,
-                subtitle:   AppStrings.settings_notif_sub,
-                value:      state.notifications_on,
-                on_changed: (v) => vm.set_notifications(v),
+                icon: Icons.notifications_none_rounded,
+                title: AppStrings.settings_notifications,
+                subtitle: AppStrings.settings_notif_sub,
+                value: state.notifications_on,
+                on_changed: vm.set_notifications,
               ),
               SettingsToggleRow(
-                icon:       Icons.vibration_rounded,
-                title:      AppStrings.settings_vibration,
-                subtitle:   AppStrings.settings_vibration_sub,
-                value:      state.vibration_on,
-                on_changed: (v) => vm.set_vibration(v),
+                icon: Icons.vibration_rounded,
+                title: AppStrings.settings_vibration,
+                subtitle: AppStrings.settings_vibration_sub,
+                value: state.vibration_on,
+                on_changed: vm.set_vibration,
               ),
               SettingsToggleRow(
-                icon:       Icons.play_arrow_rounded,
-                title:      AppStrings.settings_autoplay,
-                subtitle:   AppStrings.settings_autoplay_sub,
-                value:      state.autoplay_on,
-                on_changed: (v) => vm.set_autoplay(v),
+                icon: Icons.wifi_off_rounded,
+                title: AppStrings.settings_offline,
+                subtitle: AppStrings.settings_offline_sub,
+                value: state.offline_mode,
+                on_changed: vm.set_offline_mode,
               ),
               SettingsToggleRow(
-                icon:       Icons.wifi_off_rounded,
-                title:      AppStrings.settings_offline,
-                subtitle:   AppStrings.settings_offline_sub,
-                value:      state.offline_mode,
-                on_changed: (v) => vm.set_offline_mode(v),
-              ),
-              SettingsToggleRow(
-                icon:       Icons.dark_mode_rounded,
-                title:      AppStrings.settings_dark,
-                subtitle:   AppStrings.settings_dark_sub,
-                value:      state.dark_mode,
-                on_changed: (v) => vm.set_dark_mode(v),
+                icon: Icons.dark_mode_outlined,
+                title: AppStrings.settings_dark,
+                subtitle: AppStrings.settings_dark_sub,
+                value: state.dark_mode,
+                on_changed: vm.set_dark_mode,
               ),
             ],
           ),
-
-          // ── Account ─────────────────────────────────────────────────────
-          const SettingsSectionLabel(
-            text: AppStrings.settings_section_account,
+          const SettingsSectionLabel(text: 'Your cleanse'),
+          _CleansePanel(state: state, vm: vm),
+          const SettingsSectionLabel(text: 'Craft'),
+          SettingsGroup(
+            rows: [
+              SettingsActionRow(
+                icon: Icons.motion_photos_on_outlined,
+                title: 'Motion lab',
+                subtitle: '36 interactions, live',
+                action_label: 'Open',
+                on_tap: () => context.push(AppRoutes.motionLab),
+              ),
+              SettingsActionRow(
+                icon: Icons.privacy_tip_outlined,
+                title: AppStrings.settings_privacy,
+                subtitle: 'How ReMusic handles your data',
+                action_label: 'Read',
+                on_tap: () => context.push(AppRoutes.privacy),
+              ),
+              SettingsActionRow(
+                icon: Icons.description_outlined,
+                title: AppStrings.settings_terms,
+                subtitle: 'Apple’s standard end-user licence',
+                action_label: 'Open',
+                on_tap: () => _openTerms(context),
+              ),
+            ],
           ),
-
-          _AccountCard(state: state, vm: vm),
-
-          // ── About ────────────────────────────────────────────────────────
-          _AboutSection(context: context),
-
-          const SizedBox(height: AppDimensions.screen_v_padding),
+          const SizedBox(height: AppSpacing.xl),
+          Center(
+            child: Text(
+              '${AppStrings.app_name} v${AppStrings.app_version} · ${AppStrings.built_by}',
+              style: AppTextStyles.body_small(context).copyWith(fontSize: 11),
+              textAlign: TextAlign.center,
+            ),
+          ),
         ],
       ),
     );
   }
+
+  Future<void> _openTerms(BuildContext context) async {
+    final uri = Uri.parse(AppStrings.terms_url);
+    final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!opened && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not open ${AppStrings.terms_url}')),
+      );
+    }
+  }
 }
 
-// ── Account card ──────────────────────────────────────────────────────────────
-
-class _AccountCard extends StatelessWidget {
-  final SettingsState     state;
+class _CleansePanel extends StatelessWidget {
+  final SettingsState state;
   final SettingsViewModel vm;
 
-  const _AccountCard({required this.state, required this.vm});
+  const _CleansePanel({required this.state, required this.vm});
 
   @override
   Widget build(BuildContext context) {
+    final accent = AppColors.accent(context);
     return Container(
-      margin:  const EdgeInsets.symmetric(
-        horizontal: AppDimensions.screen_h_padding,
-      ),
-      padding: const EdgeInsets.all(20),
+      margin: const EdgeInsets.symmetric(horizontal: AppDimensions.screen_h_padding),
+      padding: const EdgeInsets.all(AppSpacing.lg),
       decoration: BoxDecoration(
-        color:        AppColors.keep_green(context),
-        borderRadius: BorderRadius.circular(16),
+        color: AppColors.surface(context),
+        borderRadius: BorderRadius.circular(AppRadii.xl),
+        border: Border.all(color: AppColors.line(context)),
       ),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            state.is_premium
-                ? AppStrings.stats_premium
-                : AppStrings.stats_free,
-            style: TextStyle(
-              fontFamily: 'Monomakh',
-              fontSize:   14,
-              color:      AppColors.upgrade_fg(context).withOpacity(0.8),
-            ),
-          ),
-
-          const SizedBox(height: 4),
-
-          Text(
-            state.decisions_display,
-            style: TextStyle(
-              fontFamily:  'Monomakh',
-              fontSize:    30,
-              fontWeight:  FontWeight.w500,
-              color:       AppColors.upgrade_fg(context),
-              height:      1.0,
-            ),
-          ),
-
-          const SizedBox(height: 14),
-
-          if (!state.is_premium) ...[
-            RemusicButton(
-              label:   AppStrings.settings_upgrade_btn,
-              variant: ButtonVariant.secondary,
-              on_tap:  () => context.push(AppRoutes.payment),
-            ),
-            const SizedBox(height: 8),
-            // Restore purchases — required by App Store guidelines
-            TextButton(
-              onPressed: vm.restore_purchases,
-              child: Text(
-                AppStrings.iap_restore_btn,
-                style: TextStyle(
-                  fontFamily: 'Monomakh',
-                  fontSize:   13,
-                  color:      AppColors.upgrade_fg(context).withOpacity(0.7),
-                  decoration: TextDecoration.underline,
-                  decorationColor:
-                      AppColors.upgrade_fg(context).withOpacity(0.7),
-                ),
-              ),
-            ),
-          ] else
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(
-                  Icons.check_circle_rounded,
-                  size:  18,
-                  color: AppColors.upgrade_fg(context),
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  'Premium — unlimited decisions',
-                  style: TextStyle(
-                    fontFamily: 'Monomakh',
-                    fontSize:   14,
-                    color:      AppColors.upgrade_fg(context),
-                  ),
-                ),
-              ],
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-// ── About section ─────────────────────────────────────────────────────────────
-
-class _AboutSection extends StatelessWidget {
-  final BuildContext context;
-  const _AboutSection({required this.context});
-
-  @override
-  Widget build(BuildContext ctx) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 24),
-      child: Column(
-        children: [
-          Text(
-            '${AppStrings.app_name} v${AppStrings.app_version}',
-            style: TextStyle(
-              fontFamily: 'Monomakh',
-              fontSize:   13,
-              color:      AppColors.text4(ctx),
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            AppStrings.built_by,
-            style: TextStyle(
-              fontFamily: 'Monomakh',
-              fontSize:   13,
-              color:      AppColors.text4(ctx),
-            ),
-          ),
-          const SizedBox(height: 10),
           Row(
-            mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              _AboutLink(
-                label:  AppStrings.settings_privacy,
-                on_tap: () => Navigator.of(ctx)
-                    .pushNamed(AppRoutes.privacy),
+              MomentGlyph(
+                moment: UiMoment.starTrace,
+                size: 34,
+                color: accent,
+                active: state.is_premium,
+                initialActive: state.is_premium,
+                interactive: false,
               ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: Text(
-                  '·',
-                  style: TextStyle(
-                    color: AppColors.text4(ctx),
-                  ),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      state.is_premium ? 'Unlimited cleanse' : 'Free cleanse',
+                      style: AppTextStyles.h4(context),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      state.is_premium
+                          ? 'All decisions are unlocked on this device.'
+                          : '${state.total_decisions} of ${AppDimensions.free_tier_limit} free decisions used.',
+                      style: AppTextStyles.body_small(context),
+                    ),
+                  ],
                 ),
-              ),
-              _AboutLink(
-                label:  AppStrings.settings_terms,
-                on_tap: () {/* Open terms URL */},
               ),
             ],
           ),
+          if (!state.is_premium) ...[
+            const SizedBox(height: AppSpacing.md),
+            RemusicButton(
+              label: AppStrings.settings_upgrade_btn,
+              leading_icon: Icons.lock_open_rounded,
+              onTap: () => context.push(AppRoutes.payment),
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            Center(
+              child: TextButton(
+                onPressed: () async {
+                  final messenger = ScaffoldMessenger.of(context);
+                  messenger.showSnackBar(
+                    const SnackBar(content: Text('Checking your purchases…')),
+                  );
+                  final result = await vm.restore_purchases();
+                  if (!context.mounted) return;
+                  messenger.hideCurrentSnackBar();
+                  messenger.showSnackBar(
+                    SnackBar(content: Text(result.message)),
+                  );
+                },
+                child: const Text(AppStrings.iap_restore_btn),
+              ),
+            ),
+          ],
         ],
-      ),
-    );
-  }
-}
-
-class _AboutLink extends StatelessWidget {
-  final String       label;
-  final VoidCallback on_tap;
-
-  const _AboutLink({required this.label, required this.on_tap});
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: on_tap,
-      child: Text(
-        label,
-        style: TextStyle(
-          fontFamily:  'Monomakh',
-          fontSize:    13,
-          color:       AppColors.text4(context),
-          decoration:  TextDecoration.underline,
-          decorationColor: AppColors.text4(context),
-        ),
       ),
     );
   }

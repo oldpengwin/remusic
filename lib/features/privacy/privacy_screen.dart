@@ -5,89 +5,126 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_dimensions.dart';
 import '../../core/constants/app_strings.dart';
-import '../../shared/widgets/animated_bg.dart';
+import '../../core/constants/app_text_styles.dart';
+import '../../core/motion/ui_moment.dart';
+import '../../core/theme/app_tokens.dart';
+import '../../shared/widgets/moments/moment_glyph.dart';
 import '../../shared/widgets/remusic_button.dart';
-
-// Privacy Policy screen.
-// Navigable from Settings → Privacy Policy and IAP sheet → Privacy Policy link.
-// All copy is sourced from AppStrings — matches the live policy at
-// privacy@remusic.app / GitHub Pages hosted policy.
-// No view model needed — purely static content.
+import '../../shared/widgets/remusic_page.dart';
 
 class PrivacyScreen extends StatelessWidget {
   const PrivacyScreen({super.key});
 
+  Future<void> _contact(BuildContext context) async {
+    final uri = Uri(
+      scheme: 'mailto',
+      path: AppStrings.privacy_email,
+      query: 'subject=ReMusic privacy question',
+    );
+    if (!await launchUrl(uri)) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Email ${AppStrings.privacy_email}')),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.transparent,
-      body: Stack(
+    final sections = [
+      (Icons.storage_outlined, AppStrings.privacy_data_title, AppStrings.privacy_data_body),
+      (Icons.music_note_outlined, AppStrings.privacy_music_title, AppStrings.privacy_music_body),
+      (Icons.show_chart_rounded, AppStrings.privacy_ads_title, AppStrings.privacy_ads_body),
+      (Icons.key_outlined, AppStrings.privacy_lastfm_title, AppStrings.privacy_lastfm_body),
+      (Icons.delete_outline_rounded, AppStrings.privacy_delete_title, AppStrings.privacy_delete_body),
+    ];
+    return ReMusicPageScaffold(
+      child: Column(
         children: [
-          const AnimatedBg(),
-          SafeArea(
-            child: Column(
-              children: [
-                // ── Header ─────────────────────────────────────────────────
-                _PrivacyHeader(on_back: () => context.pop()),
-
-                // ── Content ────────────────────────────────────────────────
-                Expanded(
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppDimensions.screen_h_padding,
-                      vertical:   4,
+          ReMusicHeader(
+            title: 'Privacy',
+            subtitle: AppStrings.privacy_updated,
+            onBack: () => context.pop(),
+          ),
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(
+                AppDimensions.screen_h_padding,
+                AppSpacing.sm,
+                AppDimensions.screen_h_padding,
+                AppSpacing.xxxl,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(AppSpacing.lg),
+                    decoration: BoxDecoration(
+                      color: AppColors.accentSoft(context),
+                      borderRadius: BorderRadius.circular(AppRadii.xl),
+                      border: Border.all(color: AppColors.accentBorder(context)),
                     ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                    child: Row(
                       children: [
-                        // Last updated
-                        Text(
-                          AppStrings.privacy_updated,
-                          style: TextStyle(
-                            fontFamily: 'Monomakh',
-                            fontSize:   12,
-                            color:      AppColors.text4(context),
+                        MomentGlyph(
+                          moment: UiMoment.lock,
+                          size: 44,
+                          color: AppColors.accent(context),
+                          initialActive: true,
+                          interactive: false,
+                        ),
+                        const SizedBox(width: AppSpacing.md),
+                        Expanded(
+                          child: Text(
+                            'ReMusic is local-first. Your library, decisions, taste profile and protection state live on this device.',
+                            style: AppTextStyles.body(context),
                           ),
                         ),
-
-                        const SizedBox(height: 20),
-
-                        // Policy sections
-                        _PolicySection(
-                          icon:  Icons.storage_rounded,
-                          title: AppStrings.privacy_data_title,
-                          body:  AppStrings.privacy_data_body,
-                        ),
-                        _PolicySection(
-                          icon:  Icons.music_note_rounded,
-                          title: AppStrings.privacy_music_title,
-                          body:  AppStrings.privacy_music_body,
-                        ),
-                        _PolicySection(
-                          icon:  Icons.show_chart_rounded,
-                          title: AppStrings.privacy_ads_title,
-                          body:  AppStrings.privacy_ads_body,
-                        ),
-                        _PolicySection(
-                          icon:  Icons.key_rounded,
-                          title: AppStrings.privacy_lastfm_title,
-                          body:  AppStrings.privacy_lastfm_body,
-                        ),
-                        _PolicySection(
-                          icon:  Icons.delete_rounded,
-                          title: AppStrings.privacy_delete_title,
-                          body:  AppStrings.privacy_delete_body,
-                        ),
-
-                        // Contact section
-                        _ContactSection(),
-
-                        const SizedBox(height: AppDimensions.screen_v_padding),
                       ],
                     ),
                   ),
-                ),
-              ],
+                  const SizedBox(height: AppSpacing.lg),
+                  Container(
+                    decoration: BoxDecoration(
+                      color: AppColors.surface(context),
+                      borderRadius: BorderRadius.circular(AppRadii.lg),
+                      border: Border.all(color: AppColors.line(context)),
+                    ),
+                    child: Column(
+                      children: [
+                        for (var i = 0; i < sections.length; i++) ...[
+                          _PolicySection(
+                            icon: sections[i].$1,
+                            title: sections[i].$2,
+                            body: sections[i].$3,
+                          ),
+                          if (i < sections.length - 1)
+                            Divider(
+                              height: 1,
+                              color: AppColors.line(context),
+                              indent: AppSpacing.md,
+                              endIndent: AppSpacing.md,
+                            ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.lg),
+                  Text('Questions about your data?', style: AppTextStyles.h4(context)),
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    'The policy is also available on the public ReMusic site. Contact by email if anything here is unclear.',
+                    style: AppTextStyles.body_small(context),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  RemusicButton(
+                    label: 'Email ${AppStrings.privacy_email}',
+                    leading_icon: Icons.mail_outline_rounded,
+                    variant: ButtonVariant.secondary,
+                    onTap: () => _contact(context),
+                  ),
+                ],
+              ),
             ),
           ),
         ],
@@ -95,49 +132,11 @@ class PrivacyScreen extends StatelessWidget {
     );
   }
 }
-
-// ── Header ────────────────────────────────────────────────────────────────────
-
-class _PrivacyHeader extends StatelessWidget {
-  final VoidCallback on_back;
-  const _PrivacyHeader({required this.on_back});
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppDimensions.screen_h_padding,
-        vertical:   12,
-      ),
-      child: Row(
-        children: [
-          RemusicIconButton(
-            icon:            Icons.arrow_back_ios_new_rounded,
-            on_tap:          on_back,
-            semantics_label: 'Go back',
-          ),
-          const SizedBox(width: 12),
-          Text(
-            AppStrings.privacy_title,
-            style: TextStyle(
-              fontFamily:  'Monomakh',
-              fontSize:    20,
-              fontWeight:  FontWeight.w500,
-              color:       AppColors.text1(context),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// ── Policy section card ───────────────────────────────────────────────────────
 
 class _PolicySection extends StatelessWidget {
   final IconData icon;
-  final String   title;
-  final String   body;
+  final String title;
+  final String body;
 
   const _PolicySection({
     required this.icon,
@@ -147,126 +146,32 @@ class _PolicySection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      margin:  const EdgeInsets.only(bottom: 16),
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color:        AppColors.card_bg(context),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: AppColors.border(context),
-          width: 0.5,
-        ),
-      ),
-      child: Column(
+    return Padding(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Title row with icon
-          Row(
-            children: [
-              Icon(
-                icon,
-                size:  18,
-                color: AppColors.accent(context),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  title,
-                  style: TextStyle(
-                    fontFamily:  'Monomakh',
-                    fontSize:    16,
-                    fontWeight:  FontWeight.w500,
-                    color:       AppColors.text2(context),
-                  ),
-                ),
-              ),
-            ],
-          ),
-
-          const SizedBox(height: 10),
-
-          // Body
-          Text(
-            body,
-            style: TextStyle(
-              fontFamily: 'Monomakh',
-              fontSize:   14,
-              color:      AppColors.text3(context),
-              height:     1.7,
+          Container(
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(
+              color: AppColors.surfaceAlt(context),
+              borderRadius: BorderRadius.circular(AppRadii.sm),
             ),
+            child: Icon(icon, size: 17, color: AppColors.accent(context)),
           ),
-        ],
-      ),
-    );
-  }
-}
-
-// ── Contact section ───────────────────────────────────────────────────────────
-
-class _ContactSection extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      margin:  const EdgeInsets.only(bottom: 16),
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color:        AppColors.card_bg(context),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: AppColors.border(context),
-          width: 0.5,
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(
-                Icons.mail_rounded,
-                size:  18,
-                color: AppColors.accent(context),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                AppStrings.privacy_contact_title,
-                style: TextStyle(
-                  fontFamily:  'Monomakh',
-                  fontSize:    16,
-                  fontWeight:  FontWeight.w500,
-                  color:       AppColors.text2(context),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: AppTextStyles.label(context)),
+                const SizedBox(height: 4),
+                Text(
+                  body,
+                  style: AppTextStyles.body_small(context).copyWith(height: 1.55),
                 ),
-              ),
-            ],
-          ),
-
-          const SizedBox(height: 10),
-
-          // Tappable email address
-          GestureDetector(
-            onTap: () async {
-              final uri = Uri(
-                scheme:  'mailto',
-                path:    AppStrings.privacy_email,
-                queryParameters: {
-                  'subject': 'ReMusic Privacy Enquiry',
-                },
-              );
-              if (await canLaunchUrl(uri)) {
-                await launchUrl(uri);
-              }
-            },
-            child: Text(
-              AppStrings.privacy_contact_body,
-              style: TextStyle(
-                fontFamily:      'Monomakh',
-                fontSize:        14,
-                color:           AppColors.accent(context),
-                decoration:      TextDecoration.underline,
-                decorationColor: AppColors.accent(context),
-                height:          1.7,
-              ),
+              ],
             ),
           ),
         ],

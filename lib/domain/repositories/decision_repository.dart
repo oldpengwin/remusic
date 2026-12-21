@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/local/decision_dao.dart';
 import '../../data/models/decision_model.dart';
+import '../../core/utils/dormancy_formula.dart';
 
 // Single source of truth for decision data and session state.
 // Wraps DecisionDao and exposes a clean interface to view models.
@@ -92,11 +93,11 @@ class StatsSnapshot {
   int get cleaned_pct =>
       total > 0 ? ((deleted / total) * 100).round().clamp(0, 100) : 0;
 
-  int get decisions_remaining =>
-      (300 - total).clamp(0, 300);
+  int get decisions_remaining => (DormancyFormula.freeLimit - total)
+      .clamp(0, DormancyFormula.freeLimit);
 
   double get free_tier_progress =>
-      (total / 300).clamp(0.0, 1.0);
+      (total / DormancyFormula.freeLimit).clamp(0.0, 1.0);
 }
 
 // Riverpod provider

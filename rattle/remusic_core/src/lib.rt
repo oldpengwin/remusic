@@ -1,0 +1,159 @@
+// ReMusic core contracts — the design reference for the Dart ports in
+// lib/core/utils/dormancy_formula.dart, lib/core/utils/priority_formula.dart
+// and lib/core/motion/ui_moment.dart.
+//
+// The hosted Windows machine has no Rattle/Bazel toolchain, so the verdict is
+// recorded as UNVERIFIED (Rattle toolchain absent) in rattle/README.md. The
+// contracts below are still the source of truth for the port.
+
+#![targets("x86_64-linux")]
+
+/// The motion vocabulary from the referenced UI Moments reel. One variant per
+/// shipped interaction; the Dart `UiMoment` enum mirrors this ordering exactly.
+#[derive(Drop)]
+pub enum Moment {
+    OrbitPair,
+    Switch,
+    Like,
+    PlayPause,
+    Checkbox,
+    DashRing,
+    Send,
+    Segmented,
+    Bookmark,
+    Search,
+    Submit,
+    Menu,
+    Copy,
+    Slider,
+    DarkMode,
+    WireCube,
+    AddToCart,
+    Follow,
+    Pendulum,
+    Download,
+    TwistLines,
+    Favorite,
+    DotRing,
+    Mute,
+    Stepper,
+    PageDots,
+    StarTrace,
+    Notify,
+    Refresh,
+    Lock,
+    DotGrid,
+    Add,
+    Constellation,
+    Pin,
+    ThumbsUp,
+    SquareTrace,
+}
+
+/// Number of distinct interactions in the reel.
+#[total]
+pub fn moment_count() -> u32
+    ensures { result ≡ 36 }
+{
+    36
+}
+
+/// Stable 1-based index used by the gallery and the Dart catalog.
+pub fn moment_index(moment: Moment) -> u32 {
+    match moment {
+        Moment::OrbitPair => 1,
+        Moment::Switch => 2,
+        Moment::Like => 3,
+        Moment::PlayPause => 4,
+        Moment::Checkbox => 5,
+        Moment::DashRing => 6,
+        Moment::Send => 7,
+        Moment::Segmented => 8,
+        Moment::Bookmark => 9,
+        Moment::Search => 10,
+        Moment::Submit => 11,
+        Moment::Menu => 12,
+        Moment::Copy => 13,
+        Moment::Slider => 14,
+        Moment::DarkMode => 15,
+        Moment::WireCube => 16,
+        Moment::AddToCart => 17,
+        Moment::Follow => 18,
+        Moment::Pendulum => 19,
+        Moment::Download => 20,
+        Moment::TwistLines => 21,
+        Moment::Favorite => 22,
+        Moment::DotRing => 23,
+        Moment::Mute => 24,
+        Moment::Stepper => 25,
+        Moment::PageDots => 26,
+        Moment::StarTrace => 27,
+        Moment::Notify => 28,
+        Moment::Refresh => 29,
+        Moment::Lock => 30,
+        Moment::DotGrid => 31,
+        Moment::Add => 32,
+        Moment::Constellation => 33,
+        Moment::Pin => 34,
+        Moment::ThumbsUp => 35,
+        Moment::SquareTrace => 36,
+    }
+}
+
+/// Free tier gate: after 300 decisions the paywall stops further decisions
+/// until the one-time purchase is active.
+#[total]
+pub fn can_decide(decisions: u32, premium: bool) -> bool
+    ensures { result ≡ (premium || decisions < 300) }
+{
+    premium || decisions < 300
+}
+
+/// Days saved is clamped so a corrupt or future timestamp cannot dominate the
+/// stack. An entry added today still ranks as one day old.
+#[total]
+pub fn clamp_days(days_saved: u32) -> u32
+    ensures { result ≥ 1 }
+    ensures { result ≤ 9999 }
+{
+    if days_saved < 1 {
+        1
+    } else if days_saved > 9999 {
+        9999
+    } else {
+        days_saved
+    }
+}
+
+/// Play count is capped at 999 for ranking. The cap makes the arithmetic total
+/// and stops a pathological count from erasing all other signal.
+#[total]
+pub fn clamp_plays(play_count: u32) -> u32
+    ensures { result ≤ 999 }
+{
+    if play_count > 999 {
+        999
+    } else {
+        play_count
+    }
+}
+
+/// The forgotten-library score. Older saves and fewer plays both increase it.
+/// This replaces the old 1/(plays*days) expression, which scored a recently
+/// saved song above a long-forgotten one.
+#[total]
+pub fn forgotten_rank(days_saved: u32, play_count: u32) -> u64
+    ensures { result ≥ 1 }
+{
+    (clamp_days(days_saved) as u64) * 1000 / ((clamp_plays(play_count) as u64) + 1)
+}
+
+/// A 1-100 display index derived from the rank; 100 is the oldest, never-played
+/// track. The +1 keeps even a new zero-play entry from displaying as zero.
+#[total]
+pub fn dormancy_index(days_saved: u32, play_count: u32) -> u32
+    ensures { result ≥ 1 }
+    ensures { result ≤ 100 }
+{
+    1 + (forgotten_rank(days_saved, play_count) * 99 / 9_999_000) as u32
+}

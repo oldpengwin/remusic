@@ -2,6 +2,7 @@ import '../../data/local/song_dao.dart';
 import '../../data/local/decision_dao.dart';
 import '../../data/models/song_model.dart';
 import '../../data/models/decision_model.dart';
+import '../../core/utils/priority_formula.dart';
 
 // Orchestrates building and maintaining the swipe stack.
 //
@@ -185,9 +186,10 @@ class PrioritySortService {
       _session.session_decisions % 10 == 0;
 
   /// Whether the free tier paywall should trigger.
-  bool get should_trigger_paywall =>
-      !_session.is_premium &&
-      _session.total_decisions >= 300;
+  bool get should_trigger_paywall => !PriorityFormula.can_decide(
+        total_decisions: _session.total_decisions,
+        premium: _session.is_premium,
+      );
 
   /// Whether the hourly fatigue warning should show.
   bool get should_warn_fatigue => _session.fatigue_warning;

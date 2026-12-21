@@ -1,54 +1,150 @@
+import 'package:audio_session/audio_session.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:google_mobile_ads/google_mobile_ads.dart';
-import 'package:audio_session/audio_session.dart';
 
 import 'app.dart';
+import 'core/theme/app_theme.dart';
 import 'data/local/database_helper.dart';
+import 'services/ad_service.dart';
+import 'services/att_service.dart';
+import 'services/iap_service.dart';
 import 'services/notification_service.dart';
+
+Future<void> _boot(String label, Future<void> Function() step) async {
+  try {
+    await step();
+  } catch (error, stack) {
+    // Startup continues in a degraded state, but the failure is never silent.
+    debugPrint('[startup] $label failed: $error\n$stack');
+  }
+}
+
+Future<void> _start() async {
+  // The local database is not optional: every screen reads from it. If it
+  // cannot open, show a truthful failure screen with a retry instead of
+  // launching into screens that will fail on first touch.
+  try {
+    await DatabaseHelper.init();
+  } catch (error, stack) {
+    debugPrint('[startup] database failed: $error\n$stack');
+    runApp(_BootFailureApp(onRetry: _start));
+    return;
+  }
+
+  await _boot('audio session', () async {
+    final session = await AudioSession.instance;
+    await session.configure(const AudioSessionConfiguration(
+      avAudioSessionCategory: AVAudioSessionCategory.ambient,
+      avAudioSessionCategoryOptions: AVAudioSessionCategoryOptions.mixWithOthers,
+      avAudioSessionMode: AVAudioSessionMode.defaultMode,
+      androidAudioAttributes: AndroidAudioAttributes(
+        contentType: AndroidAudioContentType.music,
+        usage: AndroidAudioUsage.media,
+      ),
+      androidAudioFocusGainType: AndroidAudioFocusGainType.gainTransientMayDuck,
+    ));
+  });
+
+  await _boot('notifications', NotificationService.init);
+  await _boot('notification preference', () async {
+    final stored = await DatabaseHelper.read_state(AppStateKeys.notifications_on);
+    if (stored != null) NotificationService.set_preference(stored == 'true');
+  });
+  await _boot('attribution status', AttService.instance.init);
+  await _boot('in-app purchases', IapService.instance.init);
+  await _boot('ads', () => AdService.instance.init(
+        is_premium: IapService.instance.is_premium,
+      ));
+
+  var startInDark = true;
+  await _boot('theme preference', () async {
+    final stored = await DatabaseHelper.read_state(AppStateKeys.dark_mode);
+    if (stored != null) startInDark = stored == 'true';
+  });
+
+  runApp(
+    ProviderScope(
+      overrides: [
+        dark_mode_provider.overrideWith((ref) => startInDark),
+      ],
+      child: const RemusicApp(),
+    ),
+  );
+}
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Lock to portrait — music curation is a portrait-first experience
   await SystemChrome.setPreferredOrientations([
     DeviceOrientation.portraitUp,
     DeviceOrientation.portraitDown,
   ]);
 
-  // Transparent status bar, icons adapt per theme
   SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
     statusBarColor: Colors.transparent,
   ));
 
-  // Initialise database (creates schema + copies AcousticBrainz asset on first run)
-  await DatabaseHelper.init();
+  // Optional native services are best-effort and log their own failures. The
+  // database boot above is the one fatal gate.
+  await _start();
+}
 
-  // Initialise AdMob — must happen before any ad units are created
-  await MobileAds.instance.initialize();
+class _BootFailureApp extends StatefulWidget {
+  final Future<void> Function() onRetry;
 
-  // Configure audio session: ambient so ear bath doesn't interrupt other audio
-  // and respects the silent switch on iOS
-  final session = await AudioSession.instance;
-  await session.configure(const AudioSessionConfiguration(
-    avAudioSessionCategory: AVAudioSessionCategory.ambient,
-    avAudioSessionCategoryOptions: AVAudioSessionCategoryOptions.mixWithOthers,
-    avAudioSessionMode: AVAudioSessionMode.defaultMode,
-    androidAudioAttributes: AndroidAudioAttributes(
-      contentType: AndroidAudioContentType.music,
-      usage: AndroidAudioUsage.media,
-    ),
-    androidAudioFocusGainType: AndroidAudioFocusGainType.gainTransientMayDuck,
-  ));
+  const _BootFailureApp({required this.onRetry});
 
-  // Initialise local notifications
-  await NotificationService.init();
+  @override
+  State<_BootFailureApp> createState() => _BootFailureAppState();
+}
 
-  runApp(
-    // ProviderScope is the root of all Riverpod state
-    const ProviderScope(
-      child: RemusicApp(),
-    ),
-  );
+class _BootFailureAppState extends State<_BootFailureApp> {
+  bool _retrying = false;
+
+  Future<void> _retry() async {
+    setState(() => _retrying = true);
+    await widget.onRetry();
+    if (mounted) setState(() => _retrying = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: build_dark_theme(),
+      home: Scaffold(
+        body: SafeArea(
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(32),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.storage_rounded, size: 48),
+                  const SizedBox(height: 24),
+                  Text(
+                    'We couldn’t open your library',
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.headlineSmall,
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    'ReMusic needs its local database to start. Your files have not been changed.',
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.bodyMedium,
+                  ),
+                  const SizedBox(height: 24),
+                  FilledButton(
+                    onPressed: _retrying ? null : _retry,
+                    child: Text(_retrying ? 'Trying again…' : 'Try again'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

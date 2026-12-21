@@ -32,6 +32,13 @@ class NotificationService {
       FlutterLocalNotificationsPlugin();
 
   static const int _reminder_id = 1;
+  static bool _enabled = true;
+
+  static bool get enabled => _enabled;
+
+  /// Seeds the in-memory preference from the persisted setting at launch.
+  /// Does not prompt or schedule; [set_enabled] owns those side effects.
+  static void set_preference(bool value) => _enabled = value;
 
   // ── Init ──────────────────────────────────────────────────────────────────
  
@@ -159,6 +166,7 @@ class NotificationService {
 
   /// Enables or disables notifications.
   static Future<void> set_enabled(bool enabled) async {
+    _enabled = enabled;
     if (enabled) {
       final granted = await request_permission();
       if (granted) await schedule_reminder();

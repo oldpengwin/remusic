@@ -38,13 +38,29 @@ class SongRepository {
 
     final connectivity = await Connectivity().checkConnectivity();
     if (connectivity.contains(ConnectivityResult.none)) {
-      debugPrint('SongRepository: offline, skipping sync');
-      return 0;
+      debugPrint('SongRepository: offline, sync refused');
+      throw StateError('Library sync requires a network connection');
     }
 
     int added = 0;
-    if (await KeychainService.spotify_connected())     added += await _sync_spotify();
-    if (await KeychainService.apple_music_connected()) added += await _sync_apple();
+    Object? firstError;
+    if (await KeychainService.spotify_connected()) {
+      try {
+        added += await _sync_spotify();
+      } catch (error, stack) {
+        debugPrint('[sync] Spotify failed: $error\n$stack');
+        firstError ??= error;
+      }
+    }
+    if (await KeychainService.apple_music_connected()) {
+      try {
+        added += await _sync_apple();
+      } catch (error, stack) {
+        debugPrint('[sync] Apple Music failed: $error\n$stack');
+        firstError ??= error;
+      }
+    }
+    if (firstError != null) throw firstError;
     return added;
   }
 
@@ -59,14 +75,16 @@ class SongRepository {
       return songs.length;
     } catch (e) {
       debugPrint('Spotify sync error: $e');
-      return 0;
+      rethrow;
     }
   }
 
   Future<int> _sync_apple() async {
     try {
       final status = await _apple.get_authorisation_status();
-      if (status != AppleMusicAuthStatus.authorized) return 0;
+      if (status != AppleMusicAuthStatus.authorized) {
+        throw StateError('Apple Music authorisation is required to sync');
+      }
       final songs = await _apple.fetch_library();
       if (songs.isEmpty) return 0;
       await _song_dao.upsert_all(songs);
@@ -74,21 +92,23 @@ class SongRepository {
       return songs.length;
     } catch (e) {
       debugPrint('Apple Music sync error: $e');
-      return 0;
+      rethrow;
     }
   }
 
   Future<int> _sync_apple_downloaded_only() async {
     try {
       final status = await _apple.get_authorisation_status();
-      if (status != AppleMusicAuthStatus.authorized) return 0;
+      if (status != AppleMusicAuthStatus.authorized) {
+        throw StateError('Apple Music authorisation is required to sync');
+      }
       final songs = await _apple.fetch_downloaded_only();
       if (songs.isEmpty) return 0;
       await _song_dao.upsert_all(songs);
       return songs.length;
     } catch (e) {
       debugPrint('Apple Music offline sync error: $e');
-      return 0;
+      rethrow;
     }
   }
 

@@ -46,7 +46,7 @@ class HapticsUtil {
   /// Gentle double-tap pattern — nudge without jarring.
   static Future<void> nudge({bool enabled = true}) async {
     if (!enabled) return;
-    final has_vibrator = await Vibration.hasVibrator() ?? false;
+    final has_vibrator = await Vibration.hasVibrator();
     if (!has_vibrator) {
       await HapticFeedback.selectionClick();
       return;
@@ -59,7 +59,7 @@ class HapticsUtil {
   /// Called when the cleanser countdown completes — session can resume.
   static Future<void> cleanser_complete({bool enabled = true}) async {
     if (!enabled) return;
-    final has_vibrator = await Vibration.hasVibrator() ?? false;
+    final has_vibrator = await Vibration.hasVibrator();
     if (!has_vibrator) {
       await HapticFeedback.mediumImpact();
       return;
@@ -73,7 +73,7 @@ class HapticsUtil {
   /// Called when a song hits 5 keeps and becomes protected.
   static Future<void> protected_milestone({bool enabled = true}) async {
     if (!enabled) return;
-    final has_vibrator = await Vibration.hasVibrator() ?? false;
+    final has_vibrator = await Vibration.hasVibrator();
     if (!has_vibrator) {
       await HapticFeedback.heavyImpact();
       return;
@@ -87,7 +87,7 @@ class HapticsUtil {
   /// Called when premium purchase completes successfully.
   static Future<void> purchase_success({bool enabled = true}) async {
     if (!enabled) return;
-    final has_vibrator = await Vibration.hasVibrator() ?? false;
+    final has_vibrator = await Vibration.hasVibrator();
     if (!has_vibrator) {
       await HapticFeedback.heavyImpact();
       return;

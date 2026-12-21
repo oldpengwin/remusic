@@ -1,11 +1,11 @@
 name: remusic
 description: Rejuvenate your music palette.
-version: 1.0.0+1
+version: 1.1.0+2026122101
 publish_to: none
 
 environment:
-  sdk: '>=3.3.0 <4.0.0'
-  flutter: '>=3.22.0'
+  sdk: '>=3.11.0 <4.0.0'
+  flutter: '>=3.41.0'
 
 dependencies:
   flutter:
@@ -76,7 +76,7 @@ dependencies:
   package_info_plus: ^8.0.2
 
   # ── OSS license notices (MIT/BSD compliance) ───────────────
-  flutter_oss_licenses: ^3.0.3
+  timezone: ^0.9.4
 
 dev_dependencies:
   flutter_test:
@@ -87,7 +87,7 @@ dev_dependencies:
   json_annotation: ^4.9.0
   json_serializable: ^6.8.0
   mockito: ^5.4.4
-  flutter_oss_licenses: ^3.0.3
+  sqflite_common_ffi: ^2.4.0+3
 
 flutter:
   uses-material-design: true
@@ -96,6 +96,18 @@ flutter:
     - family: Monomakh
       fonts:
         - asset: assets/fonts/monomakh_regular.ttf
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/Inter_400Regular.ttf
+          weight: 400
+        - asset: assets/fonts/Inter_500Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Inter_600SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/Inter_700Bold.ttf
+          weight: 700
+        - asset: assets/fonts/Inter_800ExtraBold.ttf
+          weight: 800
 
   assets:
     - assets/fonts/monomakh_regular.ttf

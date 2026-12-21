@@ -7,9 +7,65 @@ import 'package:flutter/foundation.dart';
 import '../models/song_model.dart';
 import '../secure/keychain_service.dart';
 
+enum SpotifyFailure { network, timeout, unauthorized, rateLimited, server, badResponse }
+
+class SpotifyApiException implements Exception {
+  final SpotifyFailure kind;
+  final int? statusCode;
+
+  const SpotifyApiException(this.kind, {this.statusCode});
+
+  @override
+  String toString() =>
+      'SpotifyApiException(${kind.name}${statusCode == null ? '' : ', $statusCode'})';
+}
+
+SpotifyApiException _spotifyFailure(DioException error) {
+  switch (error.type) {
+    case DioExceptionType.connectionTimeout:
+    case DioExceptionType.sendTimeout:
+    case DioExceptionType.receiveTimeout:
+      return const SpotifyApiException(SpotifyFailure.timeout);
+    case DioExceptionType.badResponse:
+      final code = error.response?.statusCode;
+      if (code == 401) {
+        return const SpotifyApiException(
+          SpotifyFailure.unauthorized,
+          statusCode: 401,
+        );
+      }
+      if (code == 429) {
+        return const SpotifyApiException(
+          SpotifyFailure.rateLimited,
+          statusCode: 429,
+        );
+      }
+      return SpotifyApiException(
+        SpotifyFailure.server,
+        statusCode: code,
+      );
+    case DioExceptionType.cancel:
+    case DioExceptionType.connectionError:
+    case DioExceptionType.badCertificate:
+    case DioExceptionType.unknown:
+      return const SpotifyApiException(SpotifyFailure.network);
+  }
+}
+
 class SpotifyApiService {
-  SpotifyApiService._();
+  SpotifyApiService._({Dio? dio})
+      : _dio = dio ??
+            Dio(BaseOptions(
+              baseUrl:        _base_url,
+              connectTimeout: const Duration(seconds: 10),
+              receiveTimeout: const Duration(seconds: 15),
+            ));
+
   static final SpotifyApiService instance = SpotifyApiService._();
+
+  /// Fresh instance with an injected transport for cold-start and PKCE tests.
+  @visibleForTesting
+  factory SpotifyApiService.test({Dio? dio}) => SpotifyApiService._(dio: dio);
 
   static const String _client_id     = '5a79a3cae48e4383af12b54036ae2356';
   static const String _redirect_uri  = 'remusic://callback';
@@ -26,21 +82,26 @@ class SpotifyApiService {
 
   static const String _kc_cleaned_playlist_id = 'spotify_cleaned_playlist_id';
   static const String _kc_found_playlist_id   = 'spotify_found_playlist_id';
+  static const String _kc_oauth_state         = 'spotify_oauth_state';
+  static const String _kc_oauth_verifier      = 'spotify_oauth_code_verifier';
 
-  late final Dio _dio = Dio(BaseOptions(
-    baseUrl:        _base_url,
-    connectTimeout: const Duration(seconds: 10),
-    receiveTimeout: const Duration(seconds: 15),
-  ));
+  final Dio _dio;
 
   String? _code_verifier;
+  String? _oauth_state;
 
   // ── PKCE Auth ─────────────────────────────────────────────────────────────
 
-  String build_auth_url() {
+  Future<String> build_auth_url() async {
     _code_verifier = _generate_code_verifier();
     final challenge = _generate_code_challenge(_code_verifier!);
     final state     = _random_string(16);
+    _oauth_state = state;
+
+    // Persist the PKCE pair before the browser takes over. iOS may terminate
+    // the app while the user is in Spotify; the callback must still validate
+    // against the state and verifier that started this exact flow.
+    await _persist_pkce();
 
     final params = {
       'response_type':         'code',
@@ -56,38 +117,106 @@ class SpotifyApiService {
     return uri.toString();
   }
 
+  Future<void> _persist_pkce() async {
+    try {
+      await Future.wait([
+        KeychainService.write(_kc_oauth_state, _oauth_state ?? ''),
+        KeychainService.write(_kc_oauth_verifier, _code_verifier ?? ''),
+      ]);
+    } catch (error) {
+      debugPrint('Spotify PKCE persistence failed: ${error.runtimeType}');
+    }
+  }
+
+  Future<void> _clear_pkce() async {
+    _code_verifier = null;
+    _oauth_state = null;
+    try {
+      await Future.wait([
+        KeychainService.write(_kc_oauth_state, ''),
+        KeychainService.write(_kc_oauth_verifier, ''),
+      ]);
+    } catch (error) {
+      debugPrint('Spotify PKCE cleanup failed: ${error.runtimeType}');
+    }
+  }
+
   Future<bool> handle_callback(Uri callback_uri) async {
-    final code = callback_uri.queryParameters['code'];
-    if (code == null || _code_verifier == null) return false;
+    // Cold start: the process that launched the browser may be gone. Restore
+    // the one-shot PKCE pair from secure storage before validating the state.
+    if (_oauth_state == null || _code_verifier == null) {
+      try {
+        final saved_state    = await KeychainService.read(_kc_oauth_state);
+        final saved_verifier = await KeychainService.read(_kc_oauth_verifier);
+        if (saved_state != null && saved_state.isNotEmpty) {
+          _oauth_state = saved_state;
+        }
+        if (saved_verifier != null && saved_verifier.isNotEmpty) {
+          _code_verifier = saved_verifier;
+        }
+      } catch (error) {
+        debugPrint('Spotify PKCE restore failed: ${error.runtimeType}');
+      }
+    }
+
+    final state = callback_uri.queryParameters['state'];
+    if (state == null || _oauth_state == null || state != _oauth_state) {
+      debugPrint('Spotify OAuth callback rejected: state mismatch');
+      await _clear_pkce();
+      return false;
+    }
+    if (callback_uri.queryParameters['error'] != null) {
+      debugPrint('Spotify OAuth callback returned an error');
+      await _clear_pkce();
+      return false;
+    }
+
+    final code     = callback_uri.queryParameters['code'];
+    final verifier = _code_verifier;
+    // Consume the nonce before the exchange starts. A replayed callback must
+    // not be able to reuse the same state or PKCE verifier.
+    await _clear_pkce();
+    if (code == null || verifier == null) return false;
 
     try {
-      final response = await Dio().post(
+      final response = await _dio.post(
         _token_url,
         data: {
           'grant_type':    'authorization_code',
           'code':          code,
           'redirect_uri':  _redirect_uri,
           'client_id':     _client_id,
-          'code_verifier': _code_verifier!,
+          'code_verifier': verifier,
         },
         options: Options(contentType: 'application/x-www-form-urlencoded'),
       );
 
-      final data   = response.data as Map<String, dynamic>;
+      final data = response.data;
+      if (data is! Map<String, dynamic>) {
+        debugPrint('Spotify token exchange returned a malformed payload');
+        return false;
+      }
+      final access  = data['access_token']  as String?;
+      final refresh = data['refresh_token'] as String?;
+      if (access == null || refresh == null) {
+        debugPrint('Spotify token exchange omitted required tokens');
+        return false;
+      }
       final expiry = DateTime.now().add(
         Duration(seconds: (data['expires_in'] as int? ?? 3600)),
       );
 
       await KeychainService.save_spotify_tokens(
-        access_token:  data['access_token']  as String,
-        refresh_token: data['refresh_token'] as String,
+        access_token:  access,
+        refresh_token: refresh,
         expiry:        expiry,
       );
-
-      _code_verifier = null;
       return true;
-    } on DioException catch (e) {
-      debugPrint('Spotify token exchange failed: \${e.message}');
+    } on DioException catch (error) {
+      debugPrint('Spotify token exchange failed: ${_spotifyFailure(error).kind.name}');
+      return false;
+    } catch (error) {
+      debugPrint('Spotify token exchange failed: ${error.runtimeType}');
       return false;
     }
   }
@@ -97,7 +226,7 @@ class SpotifyApiService {
     if (refresh == null) return false;
 
     try {
-      final response = await Dio().post(
+      final response = await _dio.post(
         _token_url,
         data: {
           'grant_type':    'refresh_token',
@@ -107,19 +236,31 @@ class SpotifyApiService {
         options: Options(contentType: 'application/x-www-form-urlencoded'),
       );
 
-      final data   = response.data as Map<String, dynamic>;
+      final data = response.data;
+      if (data is! Map<String, dynamic>) {
+        debugPrint('Spotify token refresh returned a malformed payload');
+        return false;
+      }
+      final access = data['access_token'] as String?;
+      if (access == null) {
+        debugPrint('Spotify token refresh omitted the access token');
+        return false;
+      }
       final expiry = DateTime.now().add(
         Duration(seconds: (data['expires_in'] as int? ?? 3600)),
       );
 
       await KeychainService.save_spotify_tokens(
-        access_token:  data['access_token']  as String,
+        access_token:  access,
         refresh_token: (data['refresh_token'] as String?) ?? refresh,
         expiry:        expiry,
       );
       return true;
-    } on DioException catch (e) {
-      debugPrint('Spotify token refresh failed: \${e.message}');
+    } on DioException catch (error) {
+      debugPrint('Spotify token refresh failed: ${_spotifyFailure(error).kind.name}');
+      return false;
+    } catch (error) {
+      debugPrint('Spotify token refresh failed: ${error.runtimeType}');
       return false;
     }
   }
@@ -128,11 +269,14 @@ class SpotifyApiService {
 
   Future<List<SongModel>> fetch_library() async {
     final songs  = <SongModel>[];
-    String? next = '\$_base_url/me/tracks?limit=50&market=GB';
+    String? next = '$_base_url/me/tracks?limit=50&market=GB';
+    var pages = 0;
 
-    while (next != null) {
+    // 50 tracks per page; refuse to loop forever on a malformed "next" chain.
+    while (next != null && pages < 400) {
+      pages++;
+
       final response = await _get(next);
-      if (response == null) break;
 
       final items = (response['items'] as List<dynamic>?) ?? [];
       for (final item in items) {
@@ -146,12 +290,14 @@ class SpotifyApiService {
       next = response['next'] as String?;
     }
 
+    if (next != null) {
+      throw const SpotifyApiException(SpotifyFailure.badResponse);
+    }
     return songs;
   }
 
   Future<List<Map<String, dynamic>>> fetch_recently_played({int limit = 50}) async {
-    final response = await _get('\$_base_url/me/player/recently-played?limit=\$limit');
-    if (response == null) return [];
+    final response = await _get('$_base_url/me/player/recently-played?limit=$limit');
     return ((response['items'] as List<dynamic>?) ?? []).cast<Map<String, dynamic>>();
   }
 
@@ -166,8 +312,8 @@ class SpotifyApiService {
     );
     if (playlist_id == null) return;
     await _post(
-      '\$_base_url/playlists/\$playlist_id/tracks',
-      body: {'uris': ['spotify:track:\$spotify_track_id']},
+      '$_base_url/playlists/$playlist_id/tracks',
+      body: {'uris': ['spotify:track:$spotify_track_id']},
     );
   }
 
@@ -180,14 +326,14 @@ class SpotifyApiService {
     );
     if (playlist_id == null) return;
     await _post(
-      '\$_base_url/playlists/\$playlist_id/tracks',
-      body: {'uris': ['spotify:track:\$spotify_track_id']},
+      '$_base_url/playlists/$playlist_id/tracks',
+      body: {'uris': ['spotify:track:$spotify_track_id']},
     );
   }
 
   Future<String?> fetch_user_id() async {
-    final response = await _get('\$_base_url/me');
-    return response?['id'] as String?;
+    final response = await _get('$_base_url/me');
+    return response['id'] as String?;
   }
 
   Future<String?> _get_or_create_playlist({
@@ -203,10 +349,9 @@ class SpotifyApiService {
     if (user_id == null) return null;
 
     final response = await _post(
-      '\$_base_url/users/\$user_id/playlists',
+      '$_base_url/users/$user_id/playlists',
       body: {'name': name, 'description': description, 'public': public},
     );
-    if (response == null) return null;
 
     final id = response['id'] as String?;
     if (id != null) await KeychainService.write(key, id);
@@ -215,50 +360,75 @@ class SpotifyApiService {
 
   // ── HTTP helpers ──────────────────────────────────────────────────────────
 
-  Future<Map<String, dynamic>?> _get(String url) async {
+  Future<Map<String, dynamic>> _get(String url, {bool canRetry = true}) async {
+    final token = await _valid_token();
+    if (token == null) {
+      throw const SpotifyApiException(SpotifyFailure.unauthorized);
+    }
     try {
-      final token = await _valid_token();
-      if (token == null) return null;
       final response = await _dio.get(
         url,
-        options: Options(headers: {'Authorization': 'Bearer \$token'}),
+        options: Options(headers: {'Authorization': 'Bearer $token'}),
       );
-      return response.data as Map<String, dynamic>?;
-    } on DioException catch (e) {
-      if (e.response?.statusCode == 401) {
-        final refreshed = await refresh_token();
-        if (!refreshed) return null;
-        return _get(url);
+      final data = response.data;
+      if (data is! Map<String, dynamic>) {
+        throw const SpotifyApiException(SpotifyFailure.badResponse);
       }
-      debugPrint('Spotify GET error: \${e.message}');
-      return null;
+      return data;
+    } on DioException catch (error) {
+      if (error.response?.statusCode == 401 && canRetry) {
+        final refreshed = await refresh_token();
+        if (!refreshed) {
+          throw const SpotifyApiException(
+            SpotifyFailure.unauthorized,
+            statusCode: 401,
+          );
+        }
+        return _get(url, canRetry: false);
+      }
+      final failure = _spotifyFailure(error);
+      debugPrint('Spotify GET failed: ${failure.kind.name}');
+      throw failure;
     }
   }
 
-  Future<Map<String, dynamic>?> _post(
+  Future<Map<String, dynamic>> _post(
     String url, {
     required Map<String, dynamic> body,
+    bool canRetry = true,
   }) async {
+    final token = await _valid_token();
+    if (token == null) {
+      throw const SpotifyApiException(SpotifyFailure.unauthorized);
+    }
     try {
-      final token = await _valid_token();
-      if (token == null) return null;
       final response = await _dio.post(
         url,
         data:    jsonEncode(body),
         options: Options(headers: {
-          'Authorization': 'Bearer \$token',
+          'Authorization': 'Bearer $token',
           'Content-Type':  'application/json',
         }),
       );
-      return response.data as Map<String, dynamic>?;
-    } on DioException catch (e) {
-      if (e.response?.statusCode == 401) {
-        final refreshed = await refresh_token();
-        if (!refreshed) return null;
-        return _post(url, body: body);
+      final data = response.data;
+      if (data is! Map<String, dynamic>) {
+        throw const SpotifyApiException(SpotifyFailure.badResponse);
       }
-      debugPrint('Spotify POST error: \${e.message}');
-      return null;
+      return data;
+    } on DioException catch (error) {
+      if (error.response?.statusCode == 401 && canRetry) {
+        final refreshed = await refresh_token();
+        if (!refreshed) {
+          throw const SpotifyApiException(
+            SpotifyFailure.unauthorized,
+            statusCode: 401,
+          );
+        }
+        return _post(url, body: body, canRetry: false);
+      }
+      final failure = _spotifyFailure(error);
+      debugPrint('Spotify POST failed: ${failure.kind.name}');
+      throw failure;
     }
   }
 
@@ -321,7 +491,7 @@ class SpotifyApiService {
         added_at_ts:   added_at_ts,
       );
     } catch (e) {
-      debugPrint('Track mapping error: \$e');
+      debugPrint('Track mapping error: $e');
       return null;
     }
   }
