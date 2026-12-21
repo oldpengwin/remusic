@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app.dart';
@@ -173,16 +172,10 @@ class SettingsViewModel extends AsyncNotifier<SettingsState> {
 
   // ── IAP ───────────────────────────────────────────────────────────────────
 
-  Future<void> open_iap() async {
-    await IapService.instance.purchase();
-  }
-
-  Future<void> restore_purchases() async {
-    final restored = await IapService.instance.restore_and_resolve();
-    if (!restored) {
-      debugPrint('IAP restore: no previous purchase found');
-    }
+  Future<IapRestoreResult> restore_purchases() async {
+    final result = await IapService.instance.restore_and_resolve();
     await refresh();
+    return result;
   }
 
   // ── Helper ────────────────────────────────────────────────────────────────

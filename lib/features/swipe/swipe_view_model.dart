@@ -84,6 +84,11 @@ class SwipeViewModel extends AsyncNotifier<SwipeState> {
 
     // Load persisted settings.
     final is_premium = await IapService.instance.is_premium;
+
+    // Keychain can outlive the database (reinstall). Make the gate inside the
+    // sort service agree with the IAP service before the first decision.
+    if (is_premium) _sort_service.grant_premium();
+
     final vibration_setting =
         await DatabaseHelper.read_state(AppStateKeys.vibration_on);
     final autoplay_setting =

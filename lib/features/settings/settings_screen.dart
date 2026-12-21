@@ -13,6 +13,7 @@ import '../../core/theme/app_tokens.dart';
 import '../../shared/widgets/moments/moment_glyph.dart';
 import '../../shared/widgets/remusic_button.dart';
 import '../../shared/widgets/remusic_page.dart';
+import '../../services/iap_service.dart';
 import 'settings_view_model.dart';
 import 'widgets/settings_row.dart';
 
@@ -325,7 +326,18 @@ class _CleansePanel extends StatelessWidget {
             const SizedBox(height: AppSpacing.xs),
             Center(
               child: TextButton(
-                onPressed: vm.restore_purchases,
+                onPressed: () async {
+                  final messenger = ScaffoldMessenger.of(context);
+                  messenger.showSnackBar(
+                    const SnackBar(content: Text('Checking your purchases…')),
+                  );
+                  final result = await vm.restore_purchases();
+                  if (!context.mounted) return;
+                  messenger.hideCurrentSnackBar();
+                  messenger.showSnackBar(
+                    SnackBar(content: Text(result.message)),
+                  );
+                },
                 child: const Text(AppStrings.iap_restore_btn),
               ),
             ),

@@ -69,12 +69,12 @@ class PaymentViewModel extends AsyncNotifier<PaymentState> {
     _song_repo = ref.read(song_repository_provider);
 
     IapService.instance.add_premium_listener(_on_premium);
-    IapService.instance.on_purchase_error = _on_purchase_error;
-    IapService.instance.on_purchase_canceled = _on_purchase_canceled;
+    IapService.instance.add_error_listener(_on_purchase_error);
+    IapService.instance.add_cancel_listener(_on_purchase_canceled);
     ref.onDispose(() {
       IapService.instance.remove_premium_listener(_on_premium);
-      IapService.instance.on_purchase_error = null;
-      IapService.instance.on_purchase_canceled = null;
+      IapService.instance.remove_error_listener(_on_purchase_error);
+      IapService.instance.remove_cancel_listener(_on_purchase_canceled);
     });
 
     return _load();
@@ -136,14 +136,14 @@ class PaymentViewModel extends AsyncNotifier<PaymentState> {
 
   Future<void> restore() async {
     _update((s) => s.copy_with(is_restoring: true, clear_error: true));
-    final restored = await IapService.instance.restore_and_resolve();
-    if (!restored) {
+    final result = await IapService.instance.restore_and_resolve();
+    if (result == IapRestoreResult.restored) {
+      _on_premium(true);
+    } else {
       _update((s) => s.copy_with(
             is_restoring: false,
-            error: 'No previous purchase was found for this account.',
+            error: result.message,
           ));
-    } else {
-      _on_premium(true);
     }
   }
 
