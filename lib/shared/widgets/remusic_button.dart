@@ -1,187 +1,217 @@
 import 'package:flutter/material.dart';
+
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_dimensions.dart';
+import '../../core/motion/ui_moment.dart';
+import '../../core/theme/app_tokens.dart';
+import 'moments/moment_glyph.dart';
 
-// Unified button widget used throughout the app.
-// Three variants matching the prototype:
-//   primary   — olive bg, sage text  (main actions)
-//   secondary — camel bg, charcoal text (secondary actions)
-//   danger    — red bg, white text (destructive / upgrade CTA)
-//   ghost     — transparent bg, underlined text (cancel / maybe later)
-//
-// Always full width. Height = AppDimensions.btn_height (56px).
-// Scale-down on press (0.97) — matches prototype active:transform:scale(0.97).
-// Leading icon optional.
+enum ButtonVariant { primary, secondary, outline, danger, ghost }
 
-enum ButtonVariant { primary, secondary, danger, ghost }
-
-class RemusicButton extends StatelessWidget {
-  final String         label;
-  final VoidCallback?  on_tap;
-  final ButtonVariant  variant;
-  final IconData?      leading_icon;
-  final bool           loading;
-  final bool           disabled;
+/// Full-width ReMusic button. 54dp, one radius, press feedback that moves only
+/// a little and never overshoots. Loading uses the Dot Ring moment.
+class RemusicButton extends StatefulWidget {
+  final String label;
+  final VoidCallback? onTap;
+  final ButtonVariant variant;
+  final IconData? leading_icon;
+  final bool loading;
+  final bool disabled;
+  final bool expand;
 
   const RemusicButton({
     super.key,
     required this.label,
-    required this.on_tap,
-    this.variant      = ButtonVariant.primary,
+    required this.onTap,
+    this.variant = ButtonVariant.primary,
     this.leading_icon,
-    this.loading      = false,
-    this.disabled     = false,
+    this.loading = false,
+    this.disabled = false,
+    this.expand = true,
   });
 
   @override
+  State<RemusicButton> createState() => _RemusicButtonState();
+}
+
+class _RemusicButtonState extends State<RemusicButton> {
+  bool _pressed = false;
+
+  @override
   Widget build(BuildContext context) {
-    final is_dark    = Theme.of(context).brightness == Brightness.dark;
-    final is_enabled = on_tap != null && !disabled && !loading;
+    final enabled = widget.onTap != null && !widget.disabled && !widget.loading;
+    final colors = _colors(context, widget.variant);
+    final borderRadius = BorderRadius.circular(AppRadii.md);
+    final label = widget.label;
 
-    Color bg_color;
-    Color fg_color;
-
-    switch (variant) {
-      case ButtonVariant.primary:
-        bg_color = is_dark
-            ? AppColorsDark.accent_cyan
-            : AppColorsLight.dusty_olive;
-        fg_color = is_dark
-            ? AppColorsDark.deep_space
-            : AppColorsLight.dry_sage;
-        break;
-      case ButtonVariant.secondary:
-        bg_color = is_dark
-            ? AppColorsDark.input_bg
-            : AppColorsLight.camel;
-        fg_color = is_dark
-            ? AppColorsDark.text2
-            : AppColorsLight.charcoal;
-        break;
-      case ButtonVariant.danger:
-        bg_color = is_dark
-            ? AppColorsDark.delete_red
-            : AppColorsLight.accent_red;
-        fg_color = Colors.white;
-        break;
-      case ButtonVariant.ghost:
-        bg_color = Colors.transparent;
-        fg_color = AppColors.text4(context);
-        break;
-    }
-
-    if (disabled || !is_enabled) {
-      bg_color = bg_color.withOpacity(0.4);
-    }
-
-    return _ScaleOnPress(
-      enabled: is_enabled,
-      on_tap:  on_tap,
+    final content = AnimatedScale(
+      scale: _pressed ? 0.97 : 1,
+      duration: AppMotion.instant,
+      curve: AppMotion.enter,
       child: Container(
-        width:  double.infinity,
         height: AppDimensions.btn_height,
         decoration: BoxDecoration(
-          color:        variant == ButtonVariant.ghost
-              ? Colors.transparent
-              : bg_color,
-          borderRadius: BorderRadius.circular(AppDimensions.btn_border_r),
+          color: colors.background,
+          borderRadius: borderRadius,
+          border: colors.border,
         ),
-        child: Material(
-          color:        Colors.transparent,
-          borderRadius: BorderRadius.circular(AppDimensions.btn_border_r),
-          child: InkWell(
-            onTap:        is_enabled ? on_tap : null,
-            borderRadius: BorderRadius.circular(AppDimensions.btn_border_r),
-            splashColor:  fg_color.withOpacity(0.1),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  if (loading) ...[
-                    SizedBox(
-                      width:  20,
-                      height: 20,
-                      child:  CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color:       fg_color,
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                  ] else if (leading_icon != null) ...[
-                    Icon(leading_icon, color: fg_color, size: 20),
-                    const SizedBox(width: 8),
-                  ],
-                  Text(
-                    label,
-                    style: TextStyle(
-                      fontFamily:  'Monomakh',
-                      fontSize:    AppDimensions.btn_font,
-                      color:       fg_color,
-                      decoration: variant == ButtonVariant.ghost
-                          ? TextDecoration.underline
-                          : TextDecoration.none,
-                      decorationColor: fg_color,
-                    ),
-                  ),
-                ],
+        padding: const EdgeInsets.symmetric(horizontal: 18),
+        child: Row(
+          mainAxisSize: widget.expand ? MainAxisSize.max : MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            if (widget.loading) ...[
+              MomentGlyph(
+                moment: UiMoment.dotRing,
+                size: 22,
+                color: colors.foreground,
+                initialActive: true,
+                loop: true,
+                interactive: false,
               ),
+              const SizedBox(width: AppSpacing.xs),
+            ] else if (widget.leading_icon != null) ...[
+              Icon(widget.leading_icon, size: 19, color: colors.foreground),
+              const SizedBox(width: AppSpacing.xs),
+            ],
+            Flexible(
+              child: Text(
+                widget.loading ? 'One moment' : label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontFamily: 'Inter',
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: colors.foreground,
+                  height: 1.1,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      label: widget.loading ? '${widget.label}, working' : widget.label,
+      child: SizedBox(
+        width: widget.expand ? double.infinity : null,
+        child: Material(
+          color: Colors.transparent,
+          borderRadius: borderRadius,
+          child: InkWell(
+            borderRadius: borderRadius,
+            onTap: enabled ? widget.onTap : null,
+            splashColor: Colors.transparent,
+            highlightColor: Colors.transparent,
+            onHighlightChanged: (value) {
+              if (value == _pressed) return;
+              setState(() => _pressed = value);
+            },
+            child: Opacity(
+              opacity: enabled ? 1 : 0.42,
+              child: content,
             ),
           ),
         ),
       ),
     );
   }
+
+  _ButtonColors _colors(BuildContext context, ButtonVariant variant) {
+    switch (variant) {
+      case ButtonVariant.primary:
+        return _ButtonColors(
+          background: AppColors.accent(context),
+          foreground: AppColors.accentOn(context),
+          border: null,
+        );
+      case ButtonVariant.secondary:
+        return _ButtonColors(
+          background: AppColors.surfaceAlt(context),
+          foreground: AppColors.ink(context),
+          border: Border.all(color: AppColors.line(context)),
+        );
+      case ButtonVariant.outline:
+        return _ButtonColors(
+          background: Colors.transparent,
+          foreground: AppColors.ink(context),
+          border: Border.all(color: AppColors.lineStrong(context), width: 1.2),
+        );
+      case ButtonVariant.danger:
+        return _ButtonColors(
+          background: AppColors.negative(context),
+          foreground: AppColors.isDark(context) ? const Color(0xFF19070B) : Colors.white,
+          border: null,
+        );
+      case ButtonVariant.ghost:
+        return _ButtonColors(
+          background: Colors.transparent,
+          foreground: AppColors.accent(context),
+          border: null,
+        );
+    }
+  }
 }
 
-// ── Icon button (circular) ────────────────────────────────────────────────────
-// Used for the header icon buttons (stats, settings) and back buttons.
+class _ButtonColors {
+  final Color background;
+  final Color foreground;
+  final BoxBorder? border;
 
+  const _ButtonColors({
+    required this.background,
+    required this.foreground,
+    this.border,
+  });
+}
+
+/// 48dp icon control. No badge logic lives here.
 class RemusicIconButton extends StatelessWidget {
-  final IconData      icon;
+  final IconData icon;
+  final VoidCallback? onTap;
   final VoidCallback? on_tap;
-  final double        size;
-  final String?       semantics_label;
+  final double size;
+  final String? semantics_label;
+  final String? semantic_label;
+  final bool filled;
 
   const RemusicIconButton({
     super.key,
     required this.icon,
-    required this.on_tap,
-    this.size             = AppDimensions.icon_btn,
+    this.onTap,
+    this.on_tap,
+    this.size = AppDimensions.icon_btn,
     this.semantics_label,
+    this.semantic_label,
+    this.filled = false,
   });
 
   @override
   Widget build(BuildContext context) {
     return Semantics(
-      label:  semantics_label,
+      label: semantic_label ?? semantics_label,
       button: true,
-      child: _ScaleOnPress(
-        enabled: on_tap != null,
-        on_tap:  on_tap,
-        child: Container(
-          width:  size,
-          height: size,
-          decoration: BoxDecoration(
-            color:        AppColors.card_bg(context),
-            shape:        BoxShape.circle,
-            border: Border.all(
-              color: AppColors.border(context),
-              width: 0.5,
+      child: SizedBox(
+        width: mathMax(size, AppTargets.minTouch),
+        height: mathMax(size, AppTargets.minTouch),
+        child: Material(
+          color: filled ? AppColors.surface(context) : Colors.transparent,
+          shape: CircleBorder(
+            side: BorderSide(
+              color: filled ? AppColors.line(context) : Colors.transparent,
             ),
           ),
-          child: ClipOval(
-            child: Material(
-              color: Colors.transparent,
-              child: InkWell(
-                onTap:       on_tap,
-                splashColor: AppColors.text2(context).withOpacity(0.1),
-                child: Icon(
-                  icon,
-                  size:  17,
-                  color: AppColors.text2(context),
-                ),
-              ),
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: onTap ?? on_tap,
+            child: Icon(
+              icon,
+              size: 20,
+              color: AppColors.ink(context),
             ),
           ),
         ),
@@ -190,52 +220,4 @@ class RemusicIconButton extends StatelessWidget {
   }
 }
 
-// ── Scale-on-press wrapper ────────────────────────────────────────────────────
-
-class _ScaleOnPress extends StatefulWidget {
-  final Widget       child;
-  final bool         enabled;
-  final VoidCallback?on_tap;
-
-  const _ScaleOnPress({
-    required this.child,
-    required this.enabled,
-    this.on_tap,
-  });
-
-  @override
-  State<_ScaleOnPress> createState() => _ScaleOnPressState();
-}
-
-class _ScaleOnPressState extends State<_ScaleOnPress>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _ctrl = AnimationController(
-    vsync:    this,
-    duration: const Duration(milliseconds: 80),
-    lowerBound: 0.97,
-    upperBound: 1.0,
-    value:    1.0,
-  );
-
-  @override
-  void dispose() {
-    _ctrl.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (!widget.enabled) return widget.child;
-
-    return GestureDetector(
-      onTapDown:   (_) => _ctrl.reverse(),
-      onTapUp:     (_) => _ctrl.forward(),
-      onTapCancel: ()  => _ctrl.forward(),
-      onTap:       widget.on_tap,
-      child: ScaleTransition(
-        scale: _ctrl,
-        child: widget.child,
-      ),
-    );
-  }
-}
+double mathMax(double a, double b) => a > b ? a : b;
