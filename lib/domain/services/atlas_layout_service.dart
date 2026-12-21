@@ -63,7 +63,7 @@ class AtlasLayoutService {
     // Fetch all non-deleted songs from the library
     final all_songs = await _song_dao.fetch_swipe_stack();
     if (all_songs.isEmpty) {
-      _artist_cache = _fallback_seeds;
+      _artist_cache = _empty_artists;
       _artist_cache_time = DateTime.now();
       return _artist_cache!;
     }
@@ -119,7 +119,7 @@ class AtlasLayoutService {
     }
 
     if (artists.isEmpty) {
-      _artist_cache = _fallback_seeds;
+      _artist_cache = _empty_artists;
       _artist_cache_time = DateTime.now();
       return _artist_cache!;
     }
@@ -141,16 +141,9 @@ class AtlasLayoutService {
     _artist_cache_time = null;
   }
 
-  // Fallback seeds for first launch or when library has no cached features.
-  // These are generic placeholders — replaced by real data as soon as
-  // the user's library has AcousticBrainz / Essentia coverage.
-  static const List<_ArtistData> _fallback_seeds = [
-    _ArtistData(name: 'Your Artists',   valence: 0.5, energy: 0.5, danceability: 0.5, acousticness: 0.5, play_count: 10, color_idx: 0),
-    _ArtistData(name: 'Will Appear',    valence: 0.3, energy: 0.7, danceability: 0.4, acousticness: 0.3, play_count:  8, color_idx: 1),
-    _ArtistData(name: 'As You Swipe',   valence: 0.7, energy: 0.4, danceability: 0.6, acousticness: 0.6, play_count:  6, color_idx: 2),
-    _ArtistData(name: 'Keep Songs',     valence: 0.4, energy: 0.3, danceability: 0.3, acousticness: 0.8, play_count:  5, color_idx: 3),
-    _ArtistData(name: 'To Build Atlas', valence: 0.6, energy: 0.6, danceability: 0.7, acousticness: 0.2, play_count:  4, color_idx: 4),
-  ];
+  // No invented artist names: until the library has resolved audio features
+  // the atlas stays empty and the canvas explains how it fills in.
+  static const List<_ArtistData> _empty_artists = [];
 
   // palette_size — one colour per slot
   static const int palette_size = 7;
@@ -191,7 +184,7 @@ class AtlasLayoutService {
     required Size                  canvas_size,
   }) {
     return _build_layout(
-      artists:     _artist_cache ?? _fallback_seeds,
+      artists:     _artist_cache ?? _empty_artists,
       taste:       taste,
       weights:     weights,
       trail:       trail,

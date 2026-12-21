@@ -1,15 +1,15 @@
 import 'package:flutter/material.dart';
+
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_strings.dart';
-import '../../../core/constants/app_dimensions.dart';
+import '../../../core/constants/app_text_styles.dart';
+import '../../../core/motion/ui_moment.dart';
+import '../../../core/theme/app_tokens.dart';
 import '../../../data/models/taste_vector_model.dart';
+import '../../../shared/widgets/moments/moment_glyph.dart';
 
-// Four sliders that adjust how much each audio feature dimension
-// influences the recommendation scoring.
-// Each slider is 0–100. Default 50 (equal weight).
-// Slider changes are reported via onWeightChanged immediately —
-// the view model debounces recommendation re-fetching.
-
+/// Four sliders that bias the recommendation score. Changing a value updates the
+/// atlas immediately; recommendations re-query after the view model's debounce.
 class WeightSliders extends StatelessWidget {
   final SliderWeights weights;
   final void Function(String dimension, double value) on_weight_changed;
@@ -23,65 +23,61 @@ class WeightSliders extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(AppSpacing.lg),
       decoration: BoxDecoration(
-        color:        AppColors.card_bg(context),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.border(context), width: 0.5),
+        color: AppColors.surface(context),
+        borderRadius: BorderRadius.circular(AppRadii.xl),
+        border: Border.all(color: AppColors.line(context)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            AppStrings.sliders_title,
-            style: TextStyle(
-              fontFamily:  'Monomakh',
-              fontSize:    20,
-              fontWeight:  FontWeight.w500,
-              color:       AppColors.text2(context),
-            ),
+          Row(
+            children: [
+              MomentGlyph(
+                moment: UiMoment.slider,
+                size: 28,
+                color: AppColors.accent(context),
+                initialActive: true,
+                interactive: false,
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(AppStrings.sliders_title, style: AppTextStyles.h4(context)),
+                    const SizedBox(height: 2),
+                    Text(AppStrings.sliders_body, style: AppTextStyles.body_small(context)),
+                  ],
+                ),
+              ),
+            ],
           ),
-
-          const SizedBox(height: 4),
-
-          Text(
-            AppStrings.sliders_body,
-            style: TextStyle(
-              fontFamily: 'Monomakh',
-              fontSize:   13,
-              color:      AppColors.text4(context),
-            ),
-          ),
-
-          const SizedBox(height: 16),
-
+          const SizedBox(height: AppSpacing.sm),
           _WeightSlider(
-            label:      AppStrings.weight_happiness,
-            dimension:  'valence',
-            value:      weights.valence,
-            on_changed: on_weight_changed,
-            context:    context,
-          ),
-          _WeightSlider(
-            label:      AppStrings.weight_energy,
-            dimension:  'energy',
-            value:      weights.energy,
-            on_changed: on_weight_changed,
-            context:    context,
+            label: AppStrings.weight_happiness,
+            dimension: 'valence',
+            value: weights.valence,
+            onChanger: on_weight_changed,
           ),
           _WeightSlider(
-            label:      AppStrings.weight_danceability,
-            dimension:  'danceability',
-            value:      weights.danceability,
-            on_changed: on_weight_changed,
-            context:    context,
+            label: AppStrings.weight_energy,
+            dimension: 'energy',
+            value: weights.energy,
+            onChanger: on_weight_changed,
           ),
           _WeightSlider(
-            label:      AppStrings.weight_acoustic,
-            dimension:  'acousticness',
-            value:      weights.acousticness,
-            on_changed: on_weight_changed,
-            context:    context,
+            label: AppStrings.weight_danceability,
+            dimension: 'danceability',
+            value: weights.danceability,
+            onChanger: on_weight_changed,
+          ),
+          _WeightSlider(
+            label: AppStrings.weight_acoustic,
+            dimension: 'acousticness',
+            value: weights.acousticness,
+            onChanger: on_weight_changed,
           ),
         ],
       ),
@@ -90,63 +86,54 @@ class WeightSliders extends StatelessWidget {
 }
 
 class _WeightSlider extends StatelessWidget {
-  final String   label;
-  final String   dimension;
-  final double   value;
-  final void Function(String, double) on_changed;
-  final BuildContext context;
+  final String label;
+  final String dimension;
+  final double value;
+  final void Function(String, double) onChanger;
 
   const _WeightSlider({
     required this.label,
     required this.dimension,
     required this.value,
-    required this.on_changed,
-    required this.context,
+    required this.onChanger,
   });
 
   @override
-  Widget build(BuildContext ctx) {
+  Widget build(BuildContext context) {
+    final rounded = value.round();
     return Padding(
-      padding: const EdgeInsets.only(bottom: 18),
-      child: Column(
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                label,
-                style: TextStyle(
-                  fontFamily: 'Monomakh',
-                  fontSize:   15,
-                  color:      AppColors.text2(ctx),
-                ),
+      padding: const EdgeInsets.only(top: AppSpacing.sm),
+      child: Semantics(
+        label: '$label weight',
+        value: '$rounded percent',
+        child: Column(
+          children: [
+            Row(
+              children: [
+                Expanded(child: Text(label, style: AppTextStyles.body(context))),
+                Text('$rounded%', style: AppTextStyles.label_small(context)),
+              ],
+            ),
+            SliderTheme(
+              data: SliderTheme.of(context).copyWith(
+                trackHeight: 4,
+                thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 9),
+                overlayShape: const RoundSliderOverlayShape(overlayRadius: 20),
+                activeTrackColor: AppColors.accent(context),
+                inactiveTrackColor: AppColors.line(context),
+                thumbColor: AppColors.accent(context),
               ),
-              Text(
-                '${value.round()}%',
-                style: TextStyle(
-                  fontFamily: 'Monomakh',
-                  fontSize:   13,
-                  color:      AppColors.text4(ctx),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 7),
-          SliderTheme(
-            data: SliderTheme.of(ctx).copyWith(
-              trackHeight:  AppDimensions.slider_track_h,
-              thumbShape:   const RoundSliderThumbShape(
-                enabledThumbRadius: AppDimensions.slider_thumb / 2,
+              child: Slider(
+                value: value.clamp(0, 100),
+                min: 0,
+                max: 100,
+                divisions: 20,
+                label: '$rounded%',
+                onChanged: (next) => onChanger(dimension, next),
               ),
             ),
-            child: Slider(
-              value:    value,
-              min:      0,
-              max:      100,
-              onChanged:(v) => on_changed(dimension, v),
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

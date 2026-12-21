@@ -5,15 +5,22 @@ import 'package:go_router/go_router.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_dimensions.dart';
 import '../../core/constants/app_strings.dart';
+import '../../core/constants/app_text_styles.dart';
+import '../../core/motion/ui_moment.dart';
 import '../../core/router/app_router.dart';
+import '../../core/theme/app_tokens.dart';
+import '../../data/models/rec_song_model.dart';
 import '../../domain/services/audio_analysis_service.dart';
+import '../../shared/widgets/moments/moment_glyph.dart';
 import '../../shared/widgets/remusic_logo.dart';
 import '../../shared/widgets/remusic_button.dart';
+import '../../shared/widgets/remusic_page.dart';
+import '../../shared/widgets/tab_bar_widget.dart';
 import 'discover_view_model.dart';
+import 'widgets/artist_atlas_canvas.dart';
+import 'widgets/rec_song_row.dart';
 import 'widgets/taste_profile_card.dart';
 import 'widgets/weight_sliders.dart';
-import 'widgets/rec_song_row.dart';
-import 'widgets/artist_atlas_canvas.dart';
 
 class DiscoverScreen extends ConsumerStatefulWidget {
   const DiscoverScreen({super.key});
@@ -31,27 +38,45 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
     });
   }
 
+  Future<void> _addToFound(RecSongModel rec) async {
+    try {
+      await ref
+          .read(discover_view_model_provider.notifier)
+          .add_to_found_playlist(rec);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('${rec.title} added to found using ReMusic')),
+      );
+    } catch (error, stack) {
+      debugPrint('[discover] add to found failed: $error\n$stack');
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('We couldn’t add that track. Check the connection and try again.'),
+        ),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final vm_state = ref.watch(discover_view_model_provider);
-
+    final state = ref.watch(discover_view_model_provider);
     return Scaffold(
       backgroundColor: Colors.transparent,
-      body: vm_state.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error:   (e, _) => Center(
-          child: Text(
-            'Unable to load discover: $e',
-            style: TextStyle(fontFamily: 'Monomakh', color: AppColors.text1(context)),
-          ),
+      body: state.when(
+        loading: () => const _DiscoverLoader(),
+        error: (error, stack) => _DiscoverError(
+          onRetry: () =>
+              ref.read(discover_view_model_provider.notifier).refresh_taste(),
         ),
-        data: (state) => _build_content(context, state),
+        data: (data) => _buildContent(context, data),
       ),
     );
   }
 
-  Widget _build_content(BuildContext context, DiscoverState state) {
+  Widget _buildContent(BuildContext context, DiscoverState state) {
     final vm = ref.read(discover_view_model_provider.notifier);
+    final bottom = MediaQuery.paddingOf(context).bottom + kTabBarSpace + AppSpacing.lg;
 
     return CustomScrollView(
       slivers: [
@@ -59,162 +84,276 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
           child: SafeArea(
             bottom: false,
             child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppDimensions.screen_h_padding,
-                vertical:   12,
+              padding: const EdgeInsets.fromLTRB(
+                AppDimensions.screen_h_padding,
+                AppSpacing.xs,
+                AppDimensions.screen_h_padding,
+                AppSpacing.xs,
               ),
               child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const RemusicLogo(size: LogoSize.small, show_wordmark: true),
+                  const RemusicLogo(size: LogoSize.small),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Discover', style: AppTextStyles.h2(context)),
+                        Text(
+                          'Taste, mapped. Not a generic feed.',
+                          style: AppTextStyles.body_small(context),
+                        ),
+                      ],
+                    ),
+                  ),
                   RemusicIconButton(
-                    icon:            Icons.tune_rounded,
-                    on_tap:          () => context.push(AppRoutes.settings),
-                    semantics_label: 'Open settings',
+                    icon: Icons.tune_rounded,
+                    semantic_label: 'Open settings',
+                    filled: true,
+                    onTap: () => context.push(AppRoutes.settings),
                   ),
                 ],
               ),
             ),
           ),
         ),
-
         SliverToBoxAdapter(
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: AppDimensions.screen_h_padding),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            padding: const EdgeInsets.fromLTRB(
+              AppDimensions.screen_h_padding,
+              AppSpacing.sm,
+              AppDimensions.screen_h_padding,
+              0,
+            ),
+            child: TasteProfileCard(taste: state.taste),
+          ),
+        ),
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppDimensions.screen_h_padding,
+              AppSpacing.sm,
+              AppDimensions.screen_h_padding,
+              0,
+            ),
+            child: WeightSliders(
+              weights: state.weights,
+              on_weight_changed: (dim, value) =>
+                  vm.update_weight(dimension: dim, value: value),
+            ),
+          ),
+        ),
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppDimensions.screen_h_padding,
+              AppSpacing.sm,
+              AppDimensions.screen_h_padding,
+              0,
+            ),
+            child: ArtistAtlasCanvas(
+              taste: state.taste,
+              weights: state.weights,
+              trail: vm.atlas_trail,
+              is_online: state.is_online,
+            ),
+          ),
+        ),
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppDimensions.screen_h_padding,
+              AppSpacing.xl,
+              AppDimensions.screen_h_padding,
+              AppSpacing.sm,
+            ),
+            child: Row(
               children: [
-                Text(
-                  AppStrings.discover_title,
-                  style: TextStyle(
-                    fontFamily:  'Monomakh',
-                    fontSize:    26,
-                    fontWeight:  FontWeight.w500,
-                    color:       AppColors.text1(context),
-                    height:      1.3,
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(AppStrings.rec_title, style: AppTextStyles.h3(context)),
+                      const SizedBox(height: 2),
+                      Text(
+                        state.lastfm_connected
+                            ? 'Matched from your taste, then widened by Last.fm.'
+                            : 'Matched from your taste profile on this device.',
+                        style: AppTextStyles.body_small(context),
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  AppStrings.discover_body,
-                  style: TextStyle(
-                    fontFamily: 'Monomakh',
-                    fontSize:   15,
-                    color:      AppColors.text3(context),
-                    height:     1.6,
+                if (!state.is_loading_recs && state.recommendations.isNotEmpty)
+                  ReMusicPill(
+                    label: '${state.recommendations.length} found',
+                    color: AppColors.accent(context),
                   ),
-                ),
-                const SizedBox(height: 20),
               ],
             ),
           ),
         ),
-
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: AppDimensions.screen_h_padding),
-            child: TasteProfileCard(taste: state.taste),
-          ),
-        ),
-
-        const SliverToBoxAdapter(child: SizedBox(height: 16)),
-
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: AppDimensions.screen_h_padding),
-            child: WeightSliders(
-              weights:           state.weights,
-              on_weight_changed: (dim, val) =>
-                  vm.update_weight(dimension: dim, value: val),
-            ),
-          ),
-        ),
-
-        const SliverToBoxAdapter(child: SizedBox(height: 16)),
-
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: AppDimensions.screen_h_padding),
-            child: Text(
-              AppStrings.rec_title,
-              style: TextStyle(
-                fontFamily:  'Monomakh',
-                fontSize:    20,
-                fontWeight:  FontWeight.w500,
-                color:       AppColors.text2(context),
-              ),
-            ),
-          ),
-        ),
-
-        const SliverToBoxAdapter(child: SizedBox(height: 14)),
-
         if (state.is_loading_recs)
           const SliverToBoxAdapter(
-            child: Center(
-              child: Padding(
-                padding: EdgeInsets.all(20),
-                child:   CircularProgressIndicator(),
-              ),
+            child: Padding(
+              padding: EdgeInsets.symmetric(vertical: AppSpacing.xl),
+              child: Center(child: _SmallLoader()),
             ),
           )
         else if (state.recommendations.isEmpty)
           SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: AppDimensions.screen_h_padding),
-              child: Text(
-                'Keep some songs on the Clear tab to unlock recommendations.',
-                style: TextStyle(
-                  fontFamily: 'Monomakh',
-                  fontSize:   14,
-                  color:      AppColors.text4(context),
-                  height:     1.6,
+              padding: const EdgeInsets.fromLTRB(
+                AppDimensions.screen_h_padding,
+                AppSpacing.md,
+                AppDimensions.screen_h_padding,
+                0,
+              ),
+              child: Container(
+                padding: const EdgeInsets.all(AppSpacing.lg),
+                decoration: BoxDecoration(
+                  color: AppColors.surface(context),
+                  borderRadius: BorderRadius.circular(AppRadii.xl),
+                  border: Border.all(color: AppColors.line(context)),
+                ),
+                child: Column(
+                  children: [
+                    MomentGlyph(
+                      moment: UiMoment.constellation,
+                      size: 58,
+                      color: AppColors.accent(context),
+                      initialActive: true,
+                      loop: true,
+                      interactive: false,
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    Text('Your atlas needs a few keeps first.', style: AppTextStyles.h4(context)),
+                    const SizedBox(height: AppSpacing.xs),
+                    Text(
+                      'Keep songs on the Clear tab. ReMusic uses those audio features to shape this surface.',
+                      textAlign: TextAlign.center,
+                      style: AppTextStyles.body_small(context),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    RemusicButton(
+                      label: 'Back to Clear',
+                      leading_icon: Icons.auto_awesome_rounded,
+                      expand: false,
+                      onTap: () => context.go(AppRoutes.swipe),
+                    ),
+                  ],
                 ),
               ),
             ),
           )
         else
           SliverPadding(
-            padding: const EdgeInsets.symmetric(horizontal: AppDimensions.screen_h_padding),
+            padding: const EdgeInsets.fromLTRB(
+              AppDimensions.screen_h_padding,
+              0,
+              AppDimensions.screen_h_padding,
+              0,
+            ),
             sliver: SliverList(
               delegate: SliverChildBuilderDelegate(
                 (_, i) {
                   final rec = state.recommendations[i];
                   return RecSongRow(
-                    rec:     rec,
+                    rec: rec,
                     on_play: rec.preview_url != null
                         ? () => AudioAnalysisService.instance
                             .play_preview_url(rec.preview_url!)
                         : null,
-                    on_add:  () => vm.add_to_found_playlist(rec),
+                    on_add: rec.adds_to_found_playlist
+                        ? () => _addToFound(rec)
+                        : null,
                   );
                 },
                 childCount: state.recommendations.length,
               ),
             ),
           ),
-
-        const SliverToBoxAdapter(child: SizedBox(height: 16)),
-
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: AppDimensions.screen_h_padding),
-            child: ArtistAtlasCanvas(
-              taste:     state.taste,
-              weights:   state.weights,
-              trail:     vm.atlas_trail,
-              is_online: state.is_online,
-            ),
-          ),
-        ),
-
-        SliverToBoxAdapter(
-          child: SizedBox(
-            height: MediaQuery.of(context).padding.bottom +
-                AppDimensions.tab_bar_height + 20,
-          ),
-        ),
+        SliverToBoxAdapter(child: SizedBox(height: bottom)),
       ],
+    );
+  }
+}
+
+class _DiscoverLoader extends StatelessWidget {
+  const _DiscoverLoader();
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            MomentGlyph(
+              moment: UiMoment.constellation,
+              size: 48,
+              color: AppColors.accent(context),
+              initialActive: true,
+              loop: true,
+              interactive: false,
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Text('Drawing your taste map…', style: AppTextStyles.body_small(context)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SmallLoader extends StatelessWidget {
+  const _SmallLoader();
+
+  @override
+  Widget build(BuildContext context) {
+    return MomentGlyph(
+      moment: UiMoment.dotRing,
+      size: 34,
+      color: AppColors.accent(context),
+      initialActive: true,
+      loop: true,
+      interactive: false,
+    );
+  }
+}
+
+class _DiscoverError extends StatelessWidget {
+  final VoidCallback onRetry;
+
+  const _DiscoverError({required this.onRetry});
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.xl),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text('We couldn’t shape Discover.', style: AppTextStyles.h3(context)),
+              const SizedBox(height: AppSpacing.xs),
+              Text(
+                'Your taste profile is still on this device. Try loading it again.',
+                textAlign: TextAlign.center,
+                style: AppTextStyles.body_small(context),
+              ),
+              const SizedBox(height: AppSpacing.lg),
+              RemusicButton(
+                label: 'Try again',
+                variant: ButtonVariant.secondary,
+                expand: false,
+                onTap: onRetry,
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

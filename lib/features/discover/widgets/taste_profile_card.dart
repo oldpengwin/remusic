@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
+
 import '../../../core/constants/app_colors.dart';
-import '../../../core/constants/app_strings.dart';
+import '../../../core/constants/app_text_styles.dart';
+import '../../../core/motion/ui_moment.dart';
+import '../../../core/theme/app_tokens.dart';
 import '../../../data/models/taste_vector_model.dart';
+import '../../../shared/widgets/charts.dart';
+import '../../../shared/widgets/moments/moment_glyph.dart';
 
-// Displays the user's current taste profile as four horizontal bar charts.
-// Values are percentages derived from the EMA taste vector.
-// Bars animate smoothly when the taste vector updates on keep decisions.
-
+/// Taste portrait: the four core audio features as a radar shape plus readable
+/// values. Values are the running average of the songs the user kept.
 class TasteProfileCard extends StatelessWidget {
   final TasteVectorModel taste;
 
@@ -14,60 +17,104 @@ class TasteProfileCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final muted = AppColors.inkMuted(context);
+    final features = [
+      ('Mood', taste.valence_pct),
+      ('Energy', taste.energy_pct),
+      ('Dance', taste.danceability_pct),
+      ('Acoustic', taste.acousticness_pct),
+    ];
+
     return Container(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(AppSpacing.lg),
       decoration: BoxDecoration(
-        color:        AppColors.card_bg(context),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.border(context), width: 0.5),
+        color: AppColors.surface(context),
+        borderRadius: BorderRadius.circular(AppRadii.xl),
+        border: Border.all(color: AppColors.line(context)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            AppStrings.taste_title,
-            style: TextStyle(
-              fontFamily:  'Monomakh',
-              fontSize:    20,
-              fontWeight:  FontWeight.w500,
-              color:       AppColors.text2(context),
-            ),
+          Row(
+            children: [
+              MomentGlyph(
+                moment: UiMoment.dotRing,
+                size: 28,
+                color: AppColors.accent(context),
+                initialActive: true,
+                loop: true,
+                interactive: false,
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Your taste portrait', style: AppTextStyles.h4(context)),
+                    const SizedBox(height: 2),
+                    Text(
+                      taste.n_samples == 0
+                          ? 'Keep songs to give this shape a memory.'
+                          : 'Built from ${taste.n_samples} kept song${taste.n_samples == 1 ? '' : 's'}.',
+                      style: AppTextStyles.body_small(context),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
-
-          const SizedBox(height: 14),
-
-          _TasteBar(
-            label:   AppStrings.taste_happiness,
-            percent: taste.valence_pct,
-            context: context,
-          ),
-          _TasteBar(
-            label:   AppStrings.taste_energy,
-            percent: taste.energy_pct,
-            context: context,
-          ),
-          _TasteBar(
-            label:   AppStrings.taste_danceability,
-            percent: taste.danceability_pct,
-            context: context,
-          ),
-          _TasteBar(
-            label:   AppStrings.taste_acoustic,
-            percent: taste.acousticness_pct,
-            context: context,
-          ),
-
-          const SizedBox(height: 10),
-
-          Text(
-            taste.n_samples > 0
-                ? '${AppStrings.taste_based_fmt.replaceFirst('{n}', '${taste.n_samples}')}'
-                : 'Keep songs to build your taste profile',
-            style: TextStyle(
-              fontFamily: 'Monomakh',
-              fontSize:   12,
-              color:      AppColors.text4(context),
-            ),
+          const SizedBox(height: AppSpacing.md),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final narrow = constraints.maxWidth < 340;
+              final radar = TasteRadarChart(
+                valence: taste.valence,
+                energy: taste.energy,
+                danceability: taste.danceability,
+                acousticness: taste.acousticness,
+                size: narrow ? 196 : 210,
+              );
+              final values = Column(
+                children: [
+                  for (final feature in features)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                      child: _Meter(
+                        label: feature.$1,
+                        value: feature.$2,
+                        color: AppColors.accent(context),
+                        muted: muted,
+                      ),
+                    ),
+                  if (taste.n_samples == 0)
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        'Values start at the ReMusic blend until you keep a few songs.',
+                        style: AppTextStyles.body_small(context).copyWith(
+                          fontSize: 11,
+                        ),
+                      ),
+                    ),
+                ],
+              );
+              if (narrow) {
+                return Column(
+                  children: [
+                    radar,
+                    const SizedBox(height: AppSpacing.sm),
+                    values,
+                  ],
+                );
+              }
+              return Row(
+                children: [
+                  radar,
+                  const SizedBox(width: AppSpacing.md),
+                  Expanded(child: values),
+                ],
+              );
+            },
           ),
         ],
       ),
@@ -75,71 +122,51 @@ class TasteProfileCard extends StatelessWidget {
   }
 }
 
-class _TasteBar extends StatelessWidget {
+class _Meter extends StatelessWidget {
   final String label;
-  final int    percent;
-  final BuildContext context;
+  final int value;
+  final Color color;
+  final Color muted;
 
-  const _TasteBar({
+  const _Meter({
     required this.label,
-    required this.percent,
-    required this.context,
+    required this.value,
+    required this.color,
+    required this.muted,
   });
 
   @override
-  Widget build(BuildContext ctx) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label,
-            style: TextStyle(
-              fontFamily: 'Monomakh',
-              fontSize:   13,
-              color:      AppColors.text2(ctx),
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        Row(
+          children: [
+            Expanded(child: Text(label, style: AppTextStyles.body_small(context))),
+            Text(
+              '$value%',
+              style: AppTextStyles.label_small(context).copyWith(
+                color: AppColors.ink(context),
+                fontSize: 12,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 5),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(AppRadii.pill),
+          child: TweenAnimationBuilder<double>(
+            tween: Tween(begin: 0, end: value / 100),
+            duration: AppMotion.emphasized,
+            curve: AppMotion.enter,
+            builder: (_, animated, __) => LinearProgressIndicator(
+              value: animated,
+              minHeight: 5,
+              backgroundColor: muted.withValues(alpha: 0.14),
+              valueColor: AlwaysStoppedAnimation<Color>(color),
             ),
           ),
-          const SizedBox(height: 4),
-          Row(
-            children: [
-              Expanded(
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(3),
-                  child: TweenAnimationBuilder<double>(
-                    tween: Tween(begin: 0, end: percent / 100),
-                    duration: const Duration(milliseconds: 500),
-                    curve:    Curves.easeOutCubic,
-                    builder: (_, value, __) => LinearProgressIndicator(
-                      value:           value,
-                      minHeight:       6,
-                      backgroundColor: AppColors.progress_track(ctx),
-                      valueColor: AlwaysStoppedAnimation<Color>(
-                        AppColors.accent(ctx),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 10),
-              SizedBox(
-                width: 38,
-                child: Text(
-                  '$percent%',
-                  textAlign: TextAlign.right,
-                  style: TextStyle(
-                    fontFamily:  'Monomakh',
-                    fontSize:    13,
-                    fontWeight:  FontWeight.w500,
-                    color:       AppColors.text1(ctx),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
