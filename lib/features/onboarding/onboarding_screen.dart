@@ -168,7 +168,7 @@ class _OnboardingContent extends StatelessWidget {
                 const SizedBox(width: 6),
                 Flexible(
                   child: Text(
-                    '300 decisions free · no account · data stays on this device',
+                    '${AppDimensions.free_tier_limit} decisions free · no account · data stays on this device',
                     textAlign: TextAlign.center,
                     style: AppTextStyles.body_small(context).copyWith(
                       fontSize: 11.5,

@@ -87,7 +87,8 @@ class PriorityFormula {
   }
 
   static int free_tier_remaining(int total_decisions) =>
-      (DormancyFormula.freeLimit - total_decisions).clamp(0, 300);
+      (DormancyFormula.freeLimit - total_decisions)
+          .clamp(0, DormancyFormula.freeLimit);
 
   static double free_tier_progress(int total_decisions) =>
       (total_decisions / DormancyFormula.freeLimit).clamp(0.0, 1.0);

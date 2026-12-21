@@ -370,7 +370,7 @@ class _FreeTierPanel extends StatelessWidget {
           const SizedBox(height: AppSpacing.xs),
           Text(
             state.total_decisions >= AppDimensions.free_tier_limit
-                ? 'The 300 free decisions are used. Your logbook stays yours.'
+                ? 'The ${AppDimensions.free_tier_limit} free decisions are used. Your logbook stays yours.'
                 : '${state.free_tier_remaining} decisions left in the free cleanse.',
             style: AppTextStyles.body_small(context),
           ),

@@ -2,6 +2,8 @@
 // Used for stats, progress tracking, and ensuring deleted songs
 // are excluded from future discovery recommendations.
 
+import '../../core/utils/priority_formula.dart';
+
 enum DecisionAction { delete, keep }
 
 class DecisionModel {
@@ -125,7 +127,7 @@ class SessionState {
 
   /// Whether the free tier limit has been reached.
   bool get free_tier_exhausted =>
-      !is_premium && total_decisions >= 300;
+      !PriorityFormula.can_decide(total_decisions: total_decisions, premium: is_premium);
 
   /// Whether hourly fatigue warning should show.
   bool get fatigue_warning => hourly_decisions >= 90;

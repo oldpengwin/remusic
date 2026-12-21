@@ -1,6 +1,8 @@
 // Legacy geometry names are kept so existing widgets compile while the revamp
 // moves them onto AppSpacing / AppRadii. Values follow the new 4pt rhythm.
 
+import '../utils/dormancy_formula.dart';
+
 class AppDimensions {
   AppDimensions._();
 
@@ -108,6 +110,6 @@ class AppDimensions {
   static const int songs_per_session = 10;
   static const int nostalgia_protect_cap = 5;
   static const int protect_duration_days = 30;
-  static const int free_tier_limit = 300;
+  static const int free_tier_limit = DormancyFormula.freeLimit;
   static const int max_songs_per_hour = 100;
 }

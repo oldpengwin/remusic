@@ -309,7 +309,7 @@ class _PaywallGate extends StatelessWidget {
             Text('Three hundred decisions.', style: AppTextStyles.h2(context), textAlign: TextAlign.center),
             const SizedBox(height: AppSpacing.xs),
             Text(
-              'You’ve cleared three hundred songs from the queue. Unlock unlimited decisions once and keep going — no subscription.',
+              'You’ve cleared ${AppDimensions.free_tier_limit} songs from the queue. Unlock unlimited decisions once and keep going — no subscription.',
               textAlign: TextAlign.center,
               style: AppTextStyles.body(context),
             ),
