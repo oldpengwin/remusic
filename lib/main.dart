@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'app.dart';
+import 'core/theme/app_theme.dart';
 import 'data/local/database_helper.dart';
 import 'services/ad_service.dart';
 import 'services/att_service.dart';
@@ -19,21 +20,17 @@ Future<void> _boot(String label, Future<void> Function() step) async {
   }
 }
 
-void main() async {
-  WidgetsFlutterBinding.ensureInitialized();
-
-  await SystemChrome.setPreferredOrientations([
-    DeviceOrientation.portraitUp,
-    DeviceOrientation.portraitDown,
-  ]);
-
-  SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
-    statusBarColor: Colors.transparent,
-  ));
-
-  // A boot failure in one native service must not make the app un-openable;
-  // every step logs its own error and the rest still boots.
-  await _boot('database', DatabaseHelper.init);
+Future<void> _start() async {
+  // The local database is not optional: every screen reads from it. If it
+  // cannot open, show a truthful failure screen with a retry instead of
+  // launching into screens that will fail on first touch.
+  try {
+    await DatabaseHelper.init();
+  } catch (error, stack) {
+    debugPrint('[startup] database failed: $error\n$stack');
+    runApp(_BootFailureApp(onRetry: _start));
+    return;
+  }
 
   await _boot('audio session', () async {
     final session = await AudioSession.instance;
@@ -74,4 +71,80 @@ void main() async {
       child: const RemusicApp(),
     ),
   );
+}
+
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  await SystemChrome.setPreferredOrientations([
+    DeviceOrientation.portraitUp,
+    DeviceOrientation.portraitDown,
+  ]);
+
+  SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
+    statusBarColor: Colors.transparent,
+  ));
+
+  // Optional native services are best-effort and log their own failures. The
+  // database boot above is the one fatal gate.
+  await _start();
+}
+
+class _BootFailureApp extends StatefulWidget {
+  final Future<void> Function() onRetry;
+
+  const _BootFailureApp({required this.onRetry});
+
+  @override
+  State<_BootFailureApp> createState() => _BootFailureAppState();
+}
+
+class _BootFailureAppState extends State<_BootFailureApp> {
+  bool _retrying = false;
+
+  Future<void> _retry() async {
+    setState(() => _retrying = true);
+    await widget.onRetry();
+    if (mounted) setState(() => _retrying = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: build_dark_theme(),
+      home: Scaffold(
+        body: SafeArea(
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(32),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.storage_rounded, size: 48),
+                  const SizedBox(height: 24),
+                  Text(
+                    'We couldn’t open your library',
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.headlineSmall,
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    'ReMusic needs its local database to start. Your files have not been changed.',
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.bodyMedium,
+                  ),
+                  const SizedBox(height: 24),
+                  FilledButton(
+                    onPressed: _retrying ? null : _retry,
+                    child: Text(_retrying ? 'Trying again…' : 'Try again'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
