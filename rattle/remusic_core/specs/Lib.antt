@@ -1,0 +1,11 @@
+-- ReMusic core specifications.
+-- The clauses in src/lib.rt use numeric literals; these definitions record the
+-- named limits so a future proof pass can refer to them.
+
+from Prim.Native.Nat use zero, suc, ℕ
+from RattleGenerated.Prelude use ◌≤◌, ◌<◌, ◌+◌
+
+abbrev pub FREE_LIMIT : ℕ = 300
+abbrev pub MAX_DAYS : ℕ = 9999
+abbrev pub MAX_PLAYS : ℕ = 999
+abbrev pub MAX_RANK : ℕ = 9_999_000
