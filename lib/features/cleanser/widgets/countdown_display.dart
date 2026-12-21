@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import '../../../core/constants/app_colors.dart';
+import '../../../core/constants/app_text_styles.dart';
 
 // Large countdown number shown during the cleanser.
 // Animates with a scale pulse on each tick — subtle visual feedback
@@ -47,13 +47,7 @@ class _CountdownDisplayState extends State<CountdownDisplay>
       scale: _ctrl,
       child: Text(
         '${widget.seconds}',
-        style: TextStyle(
-          fontFamily:  'Monomakh',
-          fontSize:    56,
-          fontWeight:  FontWeight.w500,
-          color:       AppColors.text1(context),
-          height:      1.0,
-        ),
+        style: AppTextStyles.countdown_large(context).copyWith(fontSize: 72),
       ),
     );
   }

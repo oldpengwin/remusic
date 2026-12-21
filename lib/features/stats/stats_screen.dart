@@ -4,11 +4,14 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_dimensions.dart';
-import '../../core/constants/app_strings.dart';
+import '../../core/constants/app_text_styles.dart';
+import '../../core/motion/ui_moment.dart';
 import '../../core/router/app_router.dart';
-import '../../shared/widgets/animated_bg.dart';
-import '../../shared/widgets/remusic_logo.dart';
+import '../../core/theme/app_tokens.dart';
+import '../../shared/widgets/charts.dart';
+import '../../shared/widgets/moments/moment_glyph.dart';
 import '../../shared/widgets/remusic_button.dart';
+import '../../shared/widgets/remusic_page.dart';
 import 'stats_view_model.dart';
 
 class StatsScreen extends ConsumerStatefulWidget {
@@ -29,362 +32,347 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final vm_state = ref.watch(stats_view_model_provider);
-
-    return Scaffold(
-      backgroundColor: Colors.transparent,
-      body: Stack(
-        children: [
-          const AnimatedBg(),
-          SafeArea(
-            child: Column(
-              children: [
-                // ── Header ─────────────────────────────────────────────────
-                _StatsHeader(on_back: () => context.pop()),
-
-                // ── Content ────────────────────────────────────────────────
-                Expanded(
-                  child: vm_state.when(
-                    loading: () => const Center(
-                      child: CircularProgressIndicator(),
-                    ),
-                    error: (e, _) => Center(
-                      child: Text(
-                        'Error loading stats: $e',
-                        style: TextStyle(
-                          fontFamily: 'Monomakh',
-                          color: AppColors.text1(context),
-                        ),
-                      ),
-                    ),
-                    data: (state) => _StatsContent(state: state),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// ── Header ────────────────────────────────────────────────────────────────────
-
-class _StatsHeader extends StatelessWidget {
-  final VoidCallback on_back;
-  const _StatsHeader({required this.on_back});
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppDimensions.screen_h_padding,
-        vertical:   12,
-      ),
-      child: Row(
-        children: [
-          RemusicIconButton(
-            icon:            Icons.arrow_back_ios_new_rounded,
-            on_tap:          on_back,
-            semantics_label: 'Go back',
-          ),
-          const Spacer(),
-          const RemusicLogo(size: LogoSize.small, show_wordmark: true),
-          const Spacer(),
-          // Placeholder to balance the row
-          const SizedBox(width: AppDimensions.icon_btn),
-        ],
-      ),
-    );
-  }
-}
-
-// ── Content ───────────────────────────────────────────────────────────────────
-
-class _StatsContent extends ConsumerWidget {
-  final StatsState state;
-  const _StatsContent({required this.state});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppDimensions.screen_h_padding,
-      ),
+    final state = ref.watch(stats_view_model_provider);
+    return ReMusicPageScaffold(
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Title
-          Text(
-            AppStrings.stats_title,
-            style: TextStyle(
-              fontFamily:  'Monomakh',
-              fontSize:    26,
-              fontWeight:  FontWeight.w500,
-              color:       AppColors.text1(context),
-            ),
+          ReMusicHeader(
+            title: 'Your logbook',
+            subtitle: 'A private record of every keep and clear.',
+            onBack: () => context.pop(),
           ),
-
-          const SizedBox(height: 4),
-
-          Text(
-            state.is_premium
-                ? AppStrings.stats_premium
-                : AppStrings.stats_free,
-            style: TextStyle(
-              fontFamily: 'Monomakh',
-              fontSize:   15,
-              color:      AppColors.text3(context),
-            ),
-          ),
-
-          const SizedBox(height: 20),
-
-          // ── Stats grid ──────────────────────────────────────────────────
-          _StatsGrid(state: state),
-
-          const SizedBox(height: 16),
-
-          // ── Free tier progress card ─────────────────────────────────────
-          if (!state.is_premium)
-            _FreeTierProgress(state: state),
-
-          const SizedBox(height: 16),
-
-          // ── Achievements ────────────────────────────────────────────────
-          if (state.achievements.isNotEmpty) ...[
-            Text(
-              'Achievements',
-              style: TextStyle(
-                fontFamily:  'Monomakh',
-                fontSize:    20,
-                fontWeight:  FontWeight.w500,
-                color:       AppColors.text2(context),
+          Expanded(
+            child: state.when(
+              loading: () => const Center(child: _LoadingGlyph()),
+              error: (error, stack) => _ErrorState(
+                onRetry: () =>
+                    ref.read(stats_view_model_provider.notifier).refresh(),
               ),
+              data: (data) => _LogbookContent(state: data),
             ),
-
-            const SizedBox(height: 12),
-
-            ...state.achievements.map((a) => _AchievementRow(item: a)),
-
-            const SizedBox(height: 16),
-          ],
-
-          // ── Continue / upgrade CTA ──────────────────────────────────────
-          RemusicButton(
-            label:  AppStrings.stats_continue,
-            on_tap: () => context.pop(),
           ),
-
-          if (state.show_upgrade_cta) ...[
-            const SizedBox(height: 12),
-            RemusicButton(
-              label:   AppStrings.stats_upgrade,
-              variant: ButtonVariant.danger,
-              on_tap:  () => context.push(AppRoutes.payment),
-            ),
-          ],
-
-          const SizedBox(height: AppDimensions.screen_v_padding),
         ],
       ),
     );
   }
 }
 
-// ── Stats grid ────────────────────────────────────────────────────────────────
-
-class _StatsGrid extends StatelessWidget {
-  final StatsState state;
-  const _StatsGrid({required this.state});
+class _LoadingGlyph extends StatelessWidget {
+  const _LoadingGlyph();
 
   @override
   Widget build(BuildContext context) {
     return Column(
+      mainAxisSize: MainAxisSize.min,
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: _StatCard(
-                icon:  Icons.music_note_rounded,
-                value: '${state.total_decisions}',
-                label: AppStrings.stats_total,
-              ),
-            ),
-            const SizedBox(width: AppDimensions.item_gap),
-            Expanded(
-              child: _StatCard(
-                icon:  Icons.delete_rounded,
-                value: '${state.deleted_count}',
-                label: AppStrings.stats_deleted,
-              ),
-            ),
-          ],
+        MomentGlyph(
+          moment: UiMoment.dotRing,
+          size: 40,
+          color: AppColors.accent(context),
+          initialActive: true,
+          loop: true,
+          interactive: false,
         ),
-
-        const SizedBox(height: AppDimensions.item_gap),
-
-        Row(
-          children: [
-            Expanded(
-              child: _StatCard(
-                icon:  Icons.shield_rounded,
-                value: '${state.protected_count}',
-                label: AppStrings.stats_protected,
-              ),
-            ),
-            const SizedBox(width: AppDimensions.item_gap),
-            Expanded(
-              child: _StatCard(
-                icon:  Icons.auto_fix_high_rounded,
-                value: '${state.cleaned_pct}%',
-                label: AppStrings.stats_cleaned,
-              ),
-            ),
-          ],
-        ),
-
-        const SizedBox(height: AppDimensions.item_gap),
-
-        // Storage saved — full width
-        _StatCard(
-          icon:       Icons.storage_rounded,
-          value:      state.storage_display,
-          label:      AppStrings.stats_storage,
-          full_width: true,
-        ),
+        const SizedBox(height: AppSpacing.sm),
+        Text('Reading your logbook…', style: AppTextStyles.body_small(context)),
       ],
     );
   }
 }
 
-class _StatCard extends StatelessWidget {
-  final IconData icon;
-  final String   value;
-  final String   label;
-  final bool     full_width;
+class _ErrorState extends StatelessWidget {
+  final VoidCallback onRetry;
 
-  const _StatCard({
-    required this.icon,
-    required this.value,
+  const _ErrorState({required this.onRetry});
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.xl),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('We couldn’t read the logbook.', style: AppTextStyles.h3(context)),
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              'Your decisions are still on this device. Try opening it again.',
+              textAlign: TextAlign.center,
+              style: AppTextStyles.body_small(context),
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            RemusicButton(
+              label: 'Try again',
+              variant: ButtonVariant.secondary,
+              onTap: onRetry,
+              expand: false,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _LogbookContent extends StatelessWidget {
+  final StatsState state;
+
+  const _LogbookContent({required this.state});
+
+  @override
+  Widget build(BuildContext context) {
+    final clearRate = state.cleaned_pct;
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(
+        AppDimensions.screen_h_padding,
+        AppSpacing.sm,
+        AppDimensions.screen_h_padding,
+        AppSpacing.xxxl,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(AppSpacing.lg),
+            decoration: BoxDecoration(
+              color: AppColors.surface(context),
+              borderRadius: BorderRadius.circular(AppRadii.xl),
+              border: Border.all(color: AppColors.line(context)),
+            ),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final narrow = constraints.maxWidth < 300;
+                final chart = OutcomeDonut(
+                  cleared: state.deleted_count,
+                  kept: state.kept_count,
+                  size: narrow ? 144 : 166,
+                  centerTop: state.total_decisions == 0 ? '—' : '$clearRate%',
+                  centerBottom: 'clear rate',
+                );
+                final metrics = Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _MetricRow(
+                      color: AppColors.negative(context),
+                      label: 'Cleared',
+                      value: '${state.deleted_count}',
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    _MetricRow(
+                      color: AppColors.positive(context),
+                      label: 'Kept',
+                      value: '${state.kept_count}',
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    _MetricRow(
+                      color: AppColors.accent(context),
+                      label: 'Protected',
+                      value: '${state.protected_count}',
+                    ),
+                  ],
+                );
+                if (narrow) {
+                  return Column(
+                    children: [
+                      chart,
+                      const SizedBox(height: AppSpacing.lg),
+                      metrics,
+                    ],
+                  );
+                }
+                return Row(
+                  children: [
+                    chart,
+                    const SizedBox(width: AppSpacing.lg),
+                    Expanded(child: metrics),
+                  ],
+                );
+              },
+            ),
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          Row(
+            children: [
+              Expanded(
+                child: _BigFact(
+                  label: 'Library decisions',
+                  value: '${state.total_decisions}',
+                  note: state.total_decisions == 0
+                      ? 'Your first swipe will start the record.'
+                      : 'Since you started the cleanse.',
+                ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: _BigFact(
+                  label: 'Space freed',
+                  value: state.storage_display,
+                  note: 'From cleared tracks.',
+                ),
+              ),
+            ],
+          ),
+          if (!state.is_premium) ...[
+            const SizedBox(height: AppSpacing.lg),
+            _FreeTierPanel(state: state),
+          ],
+          if (state.achievements.isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.xl),
+            Text('Milestones', style: AppTextStyles.section_label(context)),
+            const SizedBox(height: AppSpacing.xs),
+            Container(
+              decoration: BoxDecoration(
+                color: AppColors.surface(context),
+                borderRadius: BorderRadius.circular(AppRadii.lg),
+                border: Border.all(color: AppColors.line(context)),
+              ),
+              child: Column(
+                children: [
+                  for (var i = 0; i < state.achievements.length; i++) ...[
+                    _AchievementRow(item: state.achievements[i]),
+                    if (i < state.achievements.length - 1)
+                      Divider(height: 1, color: AppColors.line(context)),
+                  ],
+                ],
+              ),
+            ),
+          ],
+          const SizedBox(height: AppSpacing.xl),
+          RemusicButton(
+            label: 'Back to your library',
+            leading_icon: Icons.arrow_back_rounded,
+            onTap: () => context.pop(),
+          ),
+          if (state.show_upgrade_cta) ...[
+            const SizedBox(height: AppSpacing.xs),
+            RemusicButton(
+              label: 'Keep the cleanse going',
+              leading_icon: Icons.lock_open_rounded,
+              variant: ButtonVariant.secondary,
+              onTap: () => context.push(AppRoutes.payment),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _MetricRow extends StatelessWidget {
+  final Color color;
+  final String label;
+  final String value;
+
+  const _MetricRow({
+    required this.color,
     required this.label,
-    this.full_width = false,
+    required this.value,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Container(
+          width: 8,
+          height: 8,
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+        ),
+        const SizedBox(width: AppSpacing.xs),
+        Expanded(child: Text(label, style: AppTextStyles.body(context))),
+        Text(value, style: AppTextStyles.numeric(context, size: 22)),
+      ],
+    );
+  }
+}
+
+class _BigFact extends StatelessWidget {
+  final String label;
+  final String value;
+  final String note;
+
+  const _BigFact({
+    required this.label,
+    required this.value,
+    required this.note,
   });
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      width:   full_width ? double.infinity : null,
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(
-        color:        AppColors.card_bg(context),
-        borderRadius: BorderRadius.circular(AppDimensions.stat_card_border_r),
-        border: Border.all(color: AppColors.border(context), width: 0.5),
+        color: AppColors.surface(context),
+        borderRadius: BorderRadius.circular(AppRadii.lg),
+        border: Border.all(color: AppColors.line(context)),
       ),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(
-            icon,
-            size:  AppDimensions.stat_icon_size,
-            color: AppColors.text2(context),
+          Text(label, style: AppTextStyles.label_small(context)),
+          const SizedBox(height: AppSpacing.sm),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(value, style: AppTextStyles.h2(context)),
           ),
-          const SizedBox(height: 8),
-          Text(
-            value,
-            style: TextStyle(
-              fontFamily:  'Monomakh',
-              fontSize:    AppDimensions.stat_num_font,
-              fontWeight:  FontWeight.w500,
-              color:       AppColors.text1(context),
-              height:      1.0,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            label,
-            style: TextStyle(
-              fontFamily: 'Monomakh',
-              fontSize:   13,
-              color:      AppColors.text4(context),
-            ),
-            textAlign: TextAlign.center,
-          ),
+          const SizedBox(height: 6),
+          Text(note, style: AppTextStyles.body_small(context).copyWith(fontSize: 11.5)),
         ],
       ),
     );
   }
 }
 
-// ── Free tier progress ────────────────────────────────────────────────────────
-
-class _FreeTierProgress extends StatelessWidget {
+class _FreeTierPanel extends StatelessWidget {
   final StatsState state;
-  const _FreeTierProgress({required this.state});
+
+  const _FreeTierPanel({required this.state});
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(AppSpacing.lg),
       decoration: BoxDecoration(
-        color:        AppColors.progress_card(context),
-        borderRadius: BorderRadius.circular(18),
+        color: AppColors.surface(context),
+        borderRadius: BorderRadius.circular(AppRadii.lg),
+        border: Border.all(color: AppColors.line(context)),
       ),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
+              Text('Free cleanse', style: AppTextStyles.label(context)),
+              const Spacer(),
               Text(
-                AppStrings.stats_free_progress,
-                style: TextStyle(
-                  fontFamily: 'Monomakh',
-                  fontSize:   15,
-                  color:      AppColors.upgrade_fg(context),
-                ),
-              ),
-              Text(
-                '${state.total_decisions} / 300',
-                style: TextStyle(
-                  fontFamily: 'Monomakh',
-                  fontSize:   14,
-                  color:      AppColors.upgrade_sub(context),
-                ),
+                '${state.total_decisions} / ${AppDimensions.free_tier_limit}',
+                style: AppTextStyles.numeric(context, size: 16),
               ),
             ],
           ),
-
-          const SizedBox(height: 10),
-
+          const SizedBox(height: AppSpacing.sm),
           ClipRRect(
-            borderRadius: BorderRadius.circular(4),
+            borderRadius: BorderRadius.circular(AppRadii.pill),
             child: TweenAnimationBuilder<double>(
               tween: Tween(begin: 0, end: state.free_tier_progress),
-              duration: const Duration(milliseconds: 800),
-              curve:    Curves.easeOutCubic,
+              duration: AppMotion.emphasized,
+              curve: AppMotion.enter,
               builder: (_, value, __) => LinearProgressIndicator(
-                value:           value,
-                minHeight:       8,
-                backgroundColor: AppColors.card_dark_bg(context),
-                valueColor: AlwaysStoppedAnimation<Color>(
-                  AppColors.upgrade_fg(context),
-                ),
+                value: value,
+                minHeight: 6,
+                backgroundColor: AppColors.surfaceAlt(context),
+                valueColor: AlwaysStoppedAnimation<Color>(AppColors.accent(context)),
               ),
             ),
           ),
-
-          const SizedBox(height: 8),
-
+          const SizedBox(height: AppSpacing.xs),
           Text(
-            state.total_decisions >= 300
-                ? AppStrings.stats_ready
-                : '${state.free_tier_remaining} decisions remaining',
-            style: TextStyle(
-              fontFamily: 'Monomakh',
-              fontSize:   12,
-              color:      AppColors.upgrade_sub(context),
-            ),
-            textAlign: TextAlign.center,
+            state.total_decisions >= AppDimensions.free_tier_limit
+                ? 'The 300 free decisions are used. Your logbook stays yours.'
+                : '${state.free_tier_remaining} decisions left in the free cleanse.',
+            style: AppTextStyles.body_small(context),
           ),
         ],
       ),
@@ -392,61 +380,46 @@ class _FreeTierProgress extends StatelessWidget {
   }
 }
 
-// ── Achievement row ────────────────────────────────────────────────────────────
-
 class _AchievementRow extends StatelessWidget {
   final AchievementItem item;
+
   const _AchievementRow({required this.item});
 
   IconData _icon() {
     switch (item.icon_name) {
-      case 'music_note': return Icons.music_note_rounded;
-      case 'delete':     return Icons.delete_rounded;
-      case 'star':       return Icons.star_rounded;
-      case 'trophy':     return Icons.emoji_events_rounded;
-      default:           return Icons.check_circle_rounded;
+      case 'music_note':
+        return Icons.music_note_rounded;
+      case 'delete':
+        return Icons.delete_outline_rounded;
+      case 'star':
+        return Icons.star_outline_rounded;
+      case 'trophy':
+        return Icons.emoji_events_outlined;
+      default:
+        return Icons.check_circle_outline_rounded;
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      margin:  const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      decoration: BoxDecoration(
-        color:        AppColors.achievement_bg(context),
-        borderRadius: BorderRadius.circular(14),
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.md,
+        vertical: AppSpacing.md,
       ),
       child: Row(
         children: [
-          Icon(
-            _icon(),
-            size:  22,
-            color: AppColors.achievement_fg(context),
-          ),
-          const SizedBox(width: 14),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                item.name,
-                style: TextStyle(
-                  fontFamily:  'Monomakh',
-                  fontSize:    15,
-                  fontWeight:  FontWeight.w500,
-                  color:       AppColors.achievement_fg(context),
-                ),
-              ),
-              Text(
-                item.description,
-                style: TextStyle(
-                  fontFamily: 'Monomakh',
-                  fontSize:   13,
-                  color:      AppColors.achievement_fg(context)
-                      .withOpacity(0.75),
-                ),
-              ),
-            ],
+          Icon(_icon(), size: 20, color: AppColors.accent(context)),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(item.name, style: AppTextStyles.label(context)),
+                const SizedBox(height: 2),
+                Text(item.description, style: AppTextStyles.body_small(context)),
+              ],
+            ),
           ),
         ],
       ),

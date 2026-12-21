@@ -149,7 +149,7 @@ class StatsViewModel extends AsyncNotifier<StatsState> {
       list.add(const AchievementItem(
         icon_name:   'star',
         name:        'Fresh Start',
-        description: 'Cleaned 50%+ of library',
+        description: 'Cleared half of reviewed songs',
       ));
     }
     if (total >= 300) {

@@ -1,20 +1,18 @@
 import 'package:flutter/material.dart';
+
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_dimensions.dart';
-
-// Reusable settings row.
-// Two variants:
-//   toggle  — row with a Switch on the right
-//   action  — row with a text button (Disconnect / Connect) on the right
-//
-// Groups of rows are wrapped in _SettingsGroup in settings_screen.dart
-// which handles rounded corners and dividers between rows automatically.
+import '../../../core/constants/app_text_styles.dart';
+import '../../../core/motion/ui_moment.dart';
+import '../../../core/theme/app_tokens.dart';
+import '../../../shared/widgets/moments/moment_glyph.dart';
+import '../../../shared/widgets/remusic_page.dart';
 
 class SettingsToggleRow extends StatelessWidget {
   final IconData icon;
-  final String   title;
-  final String   subtitle;
-  final bool     value;
+  final String title;
+  final String subtitle;
+  final bool value;
   final ValueChanged<bool> on_changed;
 
   const SettingsToggleRow({
@@ -28,13 +26,25 @@ class SettingsToggleRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return _SettingsRowBase(
-      icon:  icon,
-      title: title,
-      subtitle: subtitle,
-      trailing: Switch(
-        value:     value,
-        onChanged: on_changed,
+    return Semantics(
+      toggled: value,
+      label: '$title. $subtitle',
+      child: InkWell(
+        onTap: () => on_changed(!value),
+        child: _SettingsRowBase(
+          icon: icon,
+          title: title,
+          subtitle: subtitle,
+          trailing: MomentGlyph(
+            moment: UiMoment.switchToggle,
+            size: 46,
+            color: AppColors.accent(context),
+            active: value,
+            initialActive: value,
+            interactive: false,
+            semanticLabel: '$title ${value ? 'on' : 'off'}',
+          ),
+        ),
       ),
     );
   }
@@ -42,11 +52,11 @@ class SettingsToggleRow extends StatelessWidget {
 
 class SettingsActionRow extends StatelessWidget {
   final IconData icon;
-  final String   title;
-  final String   subtitle;
-  final String   action_label;
+  final String title;
+  final String subtitle;
+  final String action_label;
   final VoidCallback on_tap;
-  final Color?   action_color;
+  final Color? action_color;
 
   const SettingsActionRow({
     super.key,
@@ -60,20 +70,18 @@ class SettingsActionRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return _SettingsRowBase(
-      icon:     icon,
-      title:    title,
-      subtitle: subtitle,
-      trailing: GestureDetector(
+    return Semantics(
+      button: true,
+      label: '$title. $subtitle. $action_label',
+      child: InkWell(
         onTap: on_tap,
-        child: Text(
-          action_label,
-          style: TextStyle(
-            fontFamily:  'Monomakh',
-            fontSize:    13,
-            color:       action_color ?? AppColors.text3(context),
-            decoration:  TextDecoration.underline,
-            decorationColor: action_color ?? AppColors.text3(context),
+        child: _SettingsRowBase(
+          icon: icon,
+          title: title,
+          subtitle: subtitle,
+          trailing: ReMusicPill(
+            label: action_label,
+            color: action_color ?? AppColors.accent(context),
           ),
         ),
       ),
@@ -81,13 +89,11 @@ class SettingsActionRow extends StatelessWidget {
   }
 }
 
-// ── Base row ──────────────────────────────────────────────────────────────────
-
 class _SettingsRowBase extends StatelessWidget {
   final IconData icon;
-  final String   title;
-  final String   subtitle;
-  final Widget   trailing;
+  final String title;
+  final String subtitle;
+  final Widget trailing;
 
   const _SettingsRowBase({
     required this.icon,
@@ -99,76 +105,51 @@ class _SettingsRowBase extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      constraints: const BoxConstraints(
-        minHeight: AppDimensions.settings_row_min_h,
-      ),
+      constraints: const BoxConstraints(minHeight: AppDimensions.settings_row_min_h),
       padding: const EdgeInsets.symmetric(
-        horizontal: AppDimensions.screen_h_padding,
-        vertical:   12,
-      ),
-      decoration: BoxDecoration(
-        color: AppColors.card_bg(context),
+        horizontal: AppSpacing.md,
+        vertical: AppSpacing.sm,
       ),
       child: Row(
         children: [
-          // Icon container
           Container(
-            width:  AppDimensions.settings_icon_size,
+            width: AppDimensions.settings_icon_size,
             height: AppDimensions.settings_icon_size,
             decoration: BoxDecoration(
-              color:        AppColors.input_bg(context),
-              borderRadius: BorderRadius.circular(
-                AppDimensions.settings_icon_border_r,
-              ),
+              color: AppColors.surfaceAlt(context),
+              borderRadius: BorderRadius.circular(AppDimensions.settings_icon_border_r),
             ),
-            child: Icon(
-              icon,
-              size:  16,
-              color: AppColors.text2(context),
-            ),
+            child: Icon(icon, size: 17, color: AppColors.ink(context)),
           ),
-
-          const SizedBox(width: 12),
-
-          // Title + subtitle
+          const SizedBox(width: AppSpacing.sm),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize:       MainAxisSize.min,
+              mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
                   title,
-                  style: TextStyle(
-                    fontFamily:  'Monomakh',
-                    fontSize:    16,
-                    fontWeight:  FontWeight.w500,
-                    color:       AppColors.text2(context),
-                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTextStyles.settings_title(context),
                 ),
+                const SizedBox(height: 2),
                 Text(
                   subtitle,
-                  style: TextStyle(
-                    fontFamily: 'Monomakh',
-                    fontSize:   12,
-                    color:      AppColors.text4(context),
-                  ),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTextStyles.settings_sub(context),
                 ),
               ],
             ),
           ),
-
-          const SizedBox(width: 12),
-
-          // Trailing widget
+          const SizedBox(width: AppSpacing.sm),
           trailing,
         ],
       ),
     );
   }
 }
-
-// ── Settings group ─────────────────────────────────────────────────────────────
-// Wraps rows with rounded corners and dividers.
 
 class SettingsGroup extends StatelessWidget {
   final List<Widget> rows;
@@ -178,24 +159,22 @@ class SettingsGroup extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      margin: const EdgeInsets.symmetric(
-        horizontal: AppDimensions.screen_h_padding,
-      ),
+      margin: const EdgeInsets.symmetric(horizontal: AppDimensions.screen_h_padding),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: AppColors.border(context),
-          width: 0.5,
-        ),
+        color: AppColors.surface(context),
+        borderRadius: BorderRadius.circular(AppRadii.lg),
+        border: Border.all(color: AppColors.line(context)),
       ),
       clipBehavior: Clip.antiAlias,
       child: Column(
         children: List.generate(rows.length * 2 - 1, (i) {
           if (i.isOdd) {
             return Divider(
-              height:    1,
-              thickness: 0.5,
-              color:     AppColors.border(context),
+              height: 1,
+              thickness: 1,
+              color: AppColors.line(context),
+              indent: AppSpacing.md,
+              endIndent: AppSpacing.md,
             );
           }
           return rows[i ~/ 2];
@@ -205,8 +184,6 @@ class SettingsGroup extends StatelessWidget {
   }
 }
 
-// ── Section label ─────────────────────────────────────────────────────────────
-
 class SettingsSectionLabel extends StatelessWidget {
   final String text;
 
@@ -215,21 +192,15 @@ class SettingsSectionLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(
-        left:   AppDimensions.screen_h_padding,
-        right:  AppDimensions.screen_h_padding,
-        top:    20,
-        bottom: 8,
+      padding: const EdgeInsets.fromLTRB(
+        AppDimensions.screen_h_padding,
+        AppSpacing.xl,
+        AppDimensions.screen_h_padding,
+        AppSpacing.xs,
       ),
       child: Text(
         text.toUpperCase(),
-        style: TextStyle(
-          fontFamily:   'Monomakh',
-          fontSize:     12,
-          fontWeight:   FontWeight.w500,
-          color:        AppColors.text4(context),
-          letterSpacing:0.96,
-        ),
+        style: AppTextStyles.section_label(context),
       ),
     );
   }

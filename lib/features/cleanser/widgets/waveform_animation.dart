@@ -1,14 +1,12 @@
 import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_dimensions.dart';
 
-// Animated waveform — 20 bars that animate up and down independently.
-// Each bar has a randomised animation delay so they don't all move in sync.
-// Matches the prototype's CSS @keyframes waveAnim exactly:
-//   0%,100% { height: 6px }   50% { height: 42px }
-// Bar colours use pastel_green / accent (theme-aware).
-
+/// Twenty bars on one canvas, driven by one clock. The old implementation
+/// rebuilt twenty AnimatedContainers every frame; this repaints one path.
 class WaveformAnimation extends StatefulWidget {
   final bool is_playing;
 
@@ -21,15 +19,10 @@ class WaveformAnimation extends StatefulWidget {
 class _WaveformAnimationState extends State<WaveformAnimation>
     with SingleTickerProviderStateMixin {
   late final AnimationController _ctrl = AnimationController(
-    vsync:    this,
-    duration: const Duration(milliseconds: 1000),
+    vsync: this,
+    duration: const Duration(milliseconds: 1400),
   );
-
-  // Pre-compute staggered phases for each bar so they animate independently
-  final List<double> _phases = List.generate(
-    AppDimensions.waveform_bar_count,
-    (i) => (i / AppDimensions.waveform_bar_count) * 2 * math.pi,
-  );
+  bool _reduceMotion = false;
 
   @override
   void initState() {
@@ -48,6 +41,21 @@ class _WaveformAnimationState extends State<WaveformAnimation>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final reduce = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+    if (reduce != _reduceMotion) {
+      _reduceMotion = reduce;
+      if (reduce) {
+        _ctrl.stop();
+        _ctrl.value = 0.2;
+      } else if (widget.is_playing) {
+        _ctrl.repeat();
+      }
+    }
+  }
+
+  @override
   void dispose() {
     _ctrl.dispose();
     super.dispose();
@@ -55,43 +63,67 @@ class _WaveformAnimationState extends State<WaveformAnimation>
 
   @override
   Widget build(BuildContext context) {
+    final accent = AppColors.accent(context);
     return SizedBox(
       height: AppDimensions.waveform_height,
-      child: AnimatedBuilder(
-        animation: _ctrl,
-        builder: (_, __) {
-          return Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: List.generate(AppDimensions.waveform_bar_count, (i) {
-              // Height oscillates between min and max using sine wave
-              final phase  = _phases[i];
-              final t      = widget.is_playing
-                  ? _ctrl.value * 2 * math.pi + phase
-                  : 0.0;
-              final factor = (math.sin(t) + 1) / 2; // 0.0 – 1.0
-              final height = AppDimensions.waveform_bar_min_h +
-                  factor * (AppDimensions.waveform_bar_max_h -
-                      AppDimensions.waveform_bar_min_h);
-
-              return Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppDimensions.waveform_bar_gap / 2,
-                ),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 50),
-                  width:  AppDimensions.waveform_bar_width,
-                  height: height,
-                  decoration: BoxDecoration(
-                    color:        AppColors.accent(context),
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              );
-            }),
-          );
-        },
+      width: double.infinity,
+      child: RepaintBoundary(
+        child: AnimatedBuilder(
+          animation: _ctrl,
+          builder: (_, __) => CustomPaint(
+            painter: _WavePainter(
+              t: _ctrl.value,
+              color: accent,
+              playing: widget.is_playing,
+            ),
+          ),
+        ),
       ),
     );
   }
+}
+
+class _WavePainter extends CustomPainter {
+  final double t;
+  final Color color;
+  final bool playing;
+
+  const _WavePainter({
+    required this.t,
+    required this.color,
+    required this.playing,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final count = AppDimensions.waveform_bar_count;
+    final gap = AppDimensions.waveform_bar_gap;
+    final barWidth = AppDimensions.waveform_bar_width;
+    final totalWidth = count * barWidth + (count - 1) * gap;
+    final startX = (size.width - totalWidth) / 2;
+    final centerY = size.height / 2;
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = barWidth
+      ..strokeCap = StrokeCap.round;
+
+    for (var i = 0; i < count; i++) {
+      final phase = i / count * math.pi * 2;
+      final wave = playing ? (math.sin(t * math.pi * 2 + phase) + 1) / 2 : 0.18;
+      final height = AppDimensions.waveform_bar_min_h +
+          wave *
+              (AppDimensions.waveform_bar_max_h -
+                  AppDimensions.waveform_bar_min_h);
+      final x = startX + i * (barWidth + gap) + barWidth / 2;
+      canvas.drawLine(
+        Offset(x, centerY - height / 2),
+        Offset(x, centerY + height / 2),
+        paint..color = color.withValues(alpha: 0.35 + 0.65 * wave),
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _WavePainter old) =>
+      old.t != t || old.color != color || old.playing != playing;
 }
