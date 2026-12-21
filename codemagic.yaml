@@ -1,13 +1,13 @@
-workflows:
+﻿workflows:
 
-  # ── iOS Release ─────────────────────────────────────────────────────────────
+  # â”€â”€ iOS Release â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   ios-release:
     name: iOS Release
     max_build_duration: 90
     instance_type: mac_mini_m2
 
     environment:
-      flutter: 3.22.0
+      flutter: 3.41.6
       xcode: latest
       cocoapods: default
 
@@ -47,8 +47,6 @@ workflows:
           flutter pub run build_runner build \
             --delete-conflicting-outputs
 
-      - name: Generate OSS licenses NOTICES file
-        script: flutter pub run oss_licenses
 
       - name: Run unit tests
         script: flutter test --coverage
@@ -80,14 +78,14 @@ workflows:
           success: true
           failure: true
 
-  # ── Android Release ──────────────────────────────────────────────────────────
+  # â”€â”€ Android Release â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   android-release:
     name: Android Release
     max_build_duration: 60
     instance_type: linux_x2
 
     environment:
-      flutter: 3.22.0
+      flutter: 3.41.6
       java: 17
 
       groups:
@@ -124,8 +122,6 @@ workflows:
           flutter pub run build_runner build \
             --delete-conflicting-outputs
 
-      - name: Generate OSS licenses
-        script: flutter pub run oss_licenses
 
       - name: Run unit tests
         script: flutter test
@@ -152,14 +148,14 @@ workflows:
           success: true
           failure: true
 
-  # ── PR / Development builds ───────────────────────────────────────────────────
+  # â”€â”€ PR / Development builds â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   pr-check:
     name: PR Check
     max_build_duration: 30
     instance_type: linux_x2
 
     environment:
-      flutter: 3.22.0
+      flutter: 3.41.6
       java: 17
 
     triggering:
