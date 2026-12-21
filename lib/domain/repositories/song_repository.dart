@@ -43,8 +43,24 @@ class SongRepository {
     }
 
     int added = 0;
-    if (await KeychainService.spotify_connected())     added += await _sync_spotify();
-    if (await KeychainService.apple_music_connected()) added += await _sync_apple();
+    Object? firstError;
+    if (await KeychainService.spotify_connected()) {
+      try {
+        added += await _sync_spotify();
+      } catch (error, stack) {
+        debugPrint('[sync] Spotify failed: $error\n$stack');
+        firstError ??= error;
+      }
+    }
+    if (await KeychainService.apple_music_connected()) {
+      try {
+        added += await _sync_apple();
+      } catch (error, stack) {
+        debugPrint('[sync] Apple Music failed: $error\n$stack');
+        firstError ??= error;
+      }
+    }
+    if (firstError != null) throw firstError;
     return added;
   }
 
@@ -59,7 +75,7 @@ class SongRepository {
       return songs.length;
     } catch (e) {
       debugPrint('Spotify sync error: $e');
-      return 0;
+      rethrow;
     }
   }
 
@@ -74,7 +90,7 @@ class SongRepository {
       return songs.length;
     } catch (e) {
       debugPrint('Apple Music sync error: $e');
-      return 0;
+      rethrow;
     }
   }
 
@@ -88,7 +104,7 @@ class SongRepository {
       return songs.length;
     } catch (e) {
       debugPrint('Apple Music offline sync error: $e');
-      return 0;
+      rethrow;
     }
   }
 

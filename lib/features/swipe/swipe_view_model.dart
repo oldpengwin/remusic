@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../data/local/database_helper.dart';
 import '../../data/models/song_model.dart';
 import '../../data/models/decision_model.dart';
 import '../../domain/repositories/song_repository.dart';
@@ -81,14 +82,20 @@ class SwipeViewModel extends AsyncNotifier<SwipeState> {
     await _sort_service.init();
     await _taste_engine.init();
 
-    // Load persisted settings
+    // Load persisted settings.
     final is_premium = await IapService.instance.is_premium;
+    final vibration_setting =
+        await DatabaseHelper.read_state(AppStateKeys.vibration_on);
+    final autoplay_setting =
+        await DatabaseHelper.read_state(AppStateKeys.autoplay_on);
 
     final state = SwipeState(
       current_song:  _sort_service.current_song,
       session:       _sort_service.session.copy_with(is_premium: is_premium),
       is_loading:    false,
       stack_exhausted: _sort_service.is_exhausted,
+      vibration_enabled: vibration_setting != 'false',
+      autoplay_enabled: autoplay_setting != 'false',
     );
 
     // Pre-fetch audio features for the first few cards
@@ -97,15 +104,19 @@ class SwipeViewModel extends AsyncNotifier<SwipeState> {
     // Start the 30-second still-deciding timer
     _reset_minute_timer();
 
-    // IAP premium callback
-    IapService.instance.on_premium_changed = (is_premium) {
+    // IAP premium listener. The old single callback was overwritten by other
+    // screens, so premium changes were lost on the swipe stack.
+    void onPremiumChanged(bool isPremium) {
       _sort_service.grant_premium();
       state_update((s) => s.copy_with(
-        session: s.session.copy_with(is_premium: is_premium),
-      ));
-    };
+            session: s.session.copy_with(is_premium: isPremium),
+          ));
+    }
+
+    IapService.instance.add_premium_listener(onPremiumChanged);
 
     ref.onDispose(() {
+      IapService.instance.remove_premium_listener(onPremiumChanged);
       _toast_timer?.cancel();
       _minute_timer?.cancel();
       _audio.stop_preview();
@@ -119,6 +130,7 @@ class SwipeViewModel extends AsyncNotifier<SwipeState> {
   Future<SwipeResult> on_delete() async {
     final current = _sort_service.current_song;
     if (current == null) return SwipeResult.no_song;
+    if (_sort_service.session.free_tier_exhausted) return SwipeResult.paywall;
 
     await HapticsUtil.delete(
       enabled: state.valueOrNull?.vibration_enabled ?? true,
@@ -161,6 +173,7 @@ class SwipeViewModel extends AsyncNotifier<SwipeState> {
   Future<SwipeResult> on_keep() async {
     final current = _sort_service.current_song;
     if (current == null) return SwipeResult.no_song;
+    if (_sort_service.session.free_tier_exhausted) return SwipeResult.paywall;
 
     await HapticsUtil.keep(
       enabled: state.valueOrNull?.vibration_enabled ?? true,

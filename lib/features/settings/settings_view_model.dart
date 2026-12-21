@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app.dart';
@@ -29,7 +30,7 @@ class SettingsState {
     this.vibration_on      = true,
     this.autoplay_on       = true,
     this.offline_mode      = false,
-    this.dark_mode         = false,
+    this.dark_mode         = true,
     this.spotify_connected = false,
     this.apple_connected   = false,
     this.lastfm_connected  = false,
@@ -67,9 +68,15 @@ class SettingsState {
 class SettingsViewModel extends AsyncNotifier<SettingsState> {
   late final SongRepository _song_repo;
 
+  void _on_premium(bool value) {
+    _update((s) => s.copy_with(is_premium: value));
+  }
+
   @override
   Future<SettingsState> build() async {
     _song_repo = ref.read(song_repository_provider);
+    IapService.instance.add_premium_listener(_on_premium);
+    ref.onDispose(() => IapService.instance.remove_premium_listener(_on_premium));
     return _load();
   }
 
@@ -89,7 +96,7 @@ class SettingsViewModel extends AsyncNotifier<SettingsState> {
       read_bool(AppStateKeys.vibration_on,     fallback: true),
       read_bool(AppStateKeys.autoplay_on,       fallback: true),
       read_bool(AppStateKeys.offline_mode,      fallback: false),
-      read_bool(AppStateKeys.dark_mode,         fallback: false),
+      read_bool(AppStateKeys.dark_mode,         fallback: true),
       KeychainService.spotify_connected(),
       KeychainService.apple_music_connected(),
       KeychainService.lastfm_connected(),
@@ -98,14 +105,14 @@ class SettingsViewModel extends AsyncNotifier<SettingsState> {
     final total = await read_int(AppStateKeys.total_decisions);
 
     return SettingsState(
-      notifications_on:  results[0] as bool,
-      vibration_on:      results[1] as bool,
-      autoplay_on:       results[2] as bool,
-      offline_mode:      results[3] as bool,
-      dark_mode:         results[4] as bool,
-      spotify_connected: results[5] as bool,
-      apple_connected:   results[6] as bool,
-      lastfm_connected:  results[7] as bool,
+      notifications_on:  results[0],
+      vibration_on:      results[1],
+      autoplay_on:       results[2],
+      offline_mode:      results[3],
+      dark_mode:         results[4],
+      spotify_connected: results[5],
+      apple_connected:   results[6],
+      lastfm_connected:  results[7],
       is_premium:        IapService.instance.is_premium,
       total_decisions:   total,
     );
@@ -167,20 +174,15 @@ class SettingsViewModel extends AsyncNotifier<SettingsState> {
   // ── IAP ───────────────────────────────────────────────────────────────────
 
   Future<void> open_iap() async {
-    IapService.instance.on_premium_changed = (value) {
-      _update((s) => s.copy_with(is_premium: value));
-    };
     await IapService.instance.purchase();
   }
 
   Future<void> restore_purchases() async {
-    IapService.instance.on_premium_changed = (value) {
-      _update((s) => s.copy_with(is_premium: value));
-    };
-    IapService.instance.on_restore_empty = () {
-      // No-op — screen shows a snackbar for this
-    };
-    await IapService.instance.restore();
+    final restored = await IapService.instance.restore_and_resolve();
+    if (!restored) {
+      debugPrint('IAP restore: no previous purchase found');
+    }
+    await refresh();
   }
 
   // ── Helper ────────────────────────────────────────────────────────────────

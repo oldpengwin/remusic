@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:app_links/app_links.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -32,6 +33,7 @@ class ConnectState {
   final bool spotify_loading;
   final bool apple_loading;
   final bool syncing;
+  final bool sync_failed;
   final String? error;
 
   const ConnectState({
@@ -41,10 +43,12 @@ class ConnectState {
     this.spotify_loading   = false,
     this.apple_loading     = false,
     this.syncing           = false,
+    this.sync_failed       = false,
     this.error,
   });
 
-  bool get can_continue => spotify_connected || apple_connected;
+  bool get can_continue =>
+      (spotify_connected || apple_connected) && !syncing && !sync_failed;
 
   ConnectState copy_with({
     bool?   spotify_connected,
@@ -53,6 +57,7 @@ class ConnectState {
     bool?   spotify_loading,
     bool?   apple_loading,
     bool?   syncing,
+    bool?   sync_failed,
     String? error,
     bool    clear_error = false,
   }) => ConnectState(
@@ -62,6 +67,7 @@ class ConnectState {
         spotify_loading:   spotify_loading   ?? this.spotify_loading,
         apple_loading:     apple_loading     ?? this.apple_loading,
         syncing:           syncing           ?? this.syncing,
+        sync_failed:       sync_failed       ?? this.sync_failed,
         error:             clear_error ? null : (error ?? this.error),
       );
 }
@@ -79,8 +85,12 @@ class ConnectViewModel extends Notifier<ConnectState> {
     _song_repo = ref.read(song_repository_provider);
     _app_links = AppLinks();
 
-    // Listen for OAuth deep link callbacks
+    // Listen for OAuth deep link callbacks and recover the one that may have
+    // launched the app cold.
     _app_links.uriLinkStream.listen(_handle_deep_link);
+    _app_links.getInitialLink().then((uri) {
+      if (uri != null) _handle_deep_link(uri);
+    });
 
     // Restore existing connection state on rebuild
     _restore_connection_state();
@@ -220,17 +230,32 @@ class ConnectViewModel extends Notifier<ConnectState> {
 
   // ── Background library sync ───────────────────────────────────────────────
 
-  /// Triggers a library sync in the background after successful connect.
-  /// Does not block the UI — completes silently.
-  void _trigger_sync() {
+  /// Starts a library sync. The caller can await it (retry path) or let the
+  /// screen observe syncing/sync_failed. A failure is never silently turned
+  /// into an empty library.
+  Future<void> _trigger_sync() async {
     if (state.syncing) return;
-    state = state.copy_with(syncing: true);
-    _song_repo.sync_library().then((_) {
-      state = state.copy_with(syncing: false);
-    }).catchError((e) {
-      state = state.copy_with(syncing: false);
-    });
+    state = state.copy_with(
+      syncing: true,
+      sync_failed: false,
+      clear_error: true,
+    );
+    try {
+      final offlineMode =
+          (await DatabaseHelper.read_state(AppStateKeys.offline_mode)) == 'true';
+      await _song_repo.sync_library(offline_mode: offlineMode);
+      state = state.copy_with(syncing: false, sync_failed: false);
+    } catch (error, stack) {
+      debugPrint('[connect] library sync failed: $error\n$stack');
+      state = state.copy_with(
+        syncing: false,
+        sync_failed: true,
+        error: 'We couldn’t sync your library. Check your connection and try again.',
+      );
+    }
   }
+
+  Future<void> retry_sync() => _trigger_sync();
 
   // ── Error handling ────────────────────────────────────────────────────────
 

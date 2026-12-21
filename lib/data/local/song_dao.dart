@@ -6,42 +6,88 @@ import 'database_helper.dart';
 // No raw SQL anywhere else in the codebase.
 
 class SongDao {
-  Database get _db => DatabaseHelper.instance;
+  final Database? _injected;
 
-  // ── Insert / upsert ──────────────────────────────────────────────────────
+  SongDao({Database? database}) : _injected = database;
 
-  /// Inserts a new song or replaces it if spotify_id already exists.
+  Database get _db => _injected ?? DatabaseHelper.instance;
+
+  // ── Insert / merge ────────────────────────────────────────────────────────
+
+  /// Service sync fields. Local decision state (nostalgia, protection,
+  /// deletion, keep) is intentionally absent and is never overwritten by a
+  /// library refresh.
+  Map<String, dynamic> _sync_fields(SongModel song) => {
+        'title': song.title,
+        'artist': song.artist,
+        'album': song.album,
+        'album_art_url': song.album_art_url,
+        'duration_ms': song.duration_ms,
+        'preview_url': song.preview_url,
+        'days_saved': song.days_saved,
+        'play_count': song.play_count,
+        'last_played_ts': song.last_played_ts,
+        'source_service': song.source_service,
+        'isrc': song.isrc,
+        'apple_music_id': song.apple_music_id,
+        'added_at_ts': song.added_at_ts,
+        if (song.size_mb > 0) 'size_mb': song.size_mb,
+      };
+
+  /// Inserts a new song or merges service fields into an existing row. The old
+  /// implementation used ConflictAlgorithm.replace, which reset deleted songs,
+  /// nostalgia counts and protection windows on every sync.
   Future<void> upsert(SongModel song) async {
-    await _db.insert(
-      'songs',
-      song.to_map(),
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
+    await _db.transaction((txn) async {
+      await txn.insert(
+        'songs',
+        song.to_map(),
+        conflictAlgorithm: ConflictAlgorithm.ignore,
+      );
+      await txn.update(
+        'songs',
+        _sync_fields(song),
+        where: 'spotify_id = ?',
+        whereArgs: [song.spotify_id],
+      );
+    });
   }
 
-  /// Bulk upsert for initial library sync. Uses a transaction for performance.
+  /// Bulk merge for library sync. Insert-if-new, then update only the fields
+  /// owned by the music service. One transaction keeps the library coherent.
   Future<void> upsert_all(List<SongModel> songs) async {
-    final batch = _db.batch();
-    for (final s in songs) {
-      batch.insert(
-        'songs',
-        s.to_map(),
-        conflictAlgorithm: ConflictAlgorithm.replace,
-      );
-    }
-    await batch.commit(noResult: true);
+    if (songs.isEmpty) return;
+    await _db.transaction((txn) async {
+      for (final song in songs) {
+        await txn.insert(
+          'songs',
+          song.to_map(),
+          conflictAlgorithm: ConflictAlgorithm.ignore,
+        );
+      }
+      final batch = txn.batch();
+      for (final song in songs) {
+        batch.update(
+          'songs',
+          _sync_fields(song),
+          where: 'spotify_id = ?',
+          whereArgs: [song.spotify_id],
+        );
+      }
+      await batch.commit(noResult: true);
+    });
   }
 
   // ── Fetch for swipe stack ────────────────────────────────────────────────
 
   /// Returns the prioritised swipe stack:
   /// 1. Zero-play songs first (randomised among themselves)
-  /// 2. Then descending by priority score (1 / play_count * days_saved)
+  /// 2. Then descending by the forgotten-library rank from DormancyFormula
   /// 3. Excludes deleted songs and currently protected songs
   Future<List<SongModel>> fetch_swipe_stack() async {
     final now = DateTime.now().millisecondsSinceEpoch;
 
-    // Fetch zero-play songs separately to randomise them
+    // Fetch zero-play songs separately to randomise them.
     final zero_rows = await _db.query(
       'songs',
       where:     'is_deleted = 0 AND play_count = 0 AND (protected_until IS NULL OR protected_until < ?)',
@@ -49,14 +95,16 @@ class SongDao {
       orderBy:   'RANDOM()',
     );
 
-    // Fetch songs with plays, ordered by priority ascending (smaller = more forgotten)
-    // Priority = 1 / ((play_count + 1) * days_saved)
-    // We ORDER BY (play_count + 1) * days_saved ASC because that equals 1/priority DESC
+    // The old SQL sorted by (plays + 1) * days ASC, which surfaced recent saves
+    // before long-forgotten tracks. Rank by age and inverse plays instead:
+    // (clamped days * 1000) / (clamped plays + 1), descending.
     final played_rows = await _db.query(
       'songs',
       where:     'is_deleted = 0 AND play_count > 0 AND (protected_until IS NULL OR protected_until < ?)',
       whereArgs: [now],
-      orderBy:   '(play_count + 1) * MAX(days_saved, 1) ASC',
+      orderBy:
+          '(CASE WHEN days_saved < 1 THEN 1 WHEN days_saved > 9999 THEN 9999 ELSE days_saved END) * 1.0 / '
+          '((CASE WHEN play_count > 999 THEN 999 ELSE play_count END) + 1) DESC',
     );
 
     return [

@@ -34,6 +34,7 @@ class SpotifyApiService {
   ));
 
   String? _code_verifier;
+  String? _oauth_state;
 
   // ── PKCE Auth ─────────────────────────────────────────────────────────────
 
@@ -41,6 +42,7 @@ class SpotifyApiService {
     _code_verifier = _generate_code_verifier();
     final challenge = _generate_code_challenge(_code_verifier!);
     final state     = _random_string(16);
+    _oauth_state = state;
 
     final params = {
       'response_type':         'code',
@@ -57,6 +59,19 @@ class SpotifyApiService {
   }
 
   Future<bool> handle_callback(Uri callback_uri) async {
+    // The state is part of the OAuth contract. Return to the system browser if
+    // a callback does not carry the nonce this app just generated.
+    final state = callback_uri.queryParameters['state'];
+    if (state == null || _oauth_state == null || state != _oauth_state) {
+      debugPrint('Spotify OAuth callback rejected: state mismatch');
+      return false;
+    }
+    if (callback_uri.queryParameters['error'] != null) {
+      debugPrint('Spotify OAuth callback returned an error');
+      _code_verifier = null;
+      _oauth_state = null;
+      return false;
+    }
     final code = callback_uri.queryParameters['code'];
     if (code == null || _code_verifier == null) return false;
 
@@ -85,9 +100,10 @@ class SpotifyApiService {
       );
 
       _code_verifier = null;
+      _oauth_state = null;
       return true;
     } on DioException catch (e) {
-      debugPrint('Spotify token exchange failed: \${e.message}');
+      debugPrint('Spotify token exchange failed: ${e.message}');
       return false;
     }
   }
@@ -119,7 +135,7 @@ class SpotifyApiService {
       );
       return true;
     } on DioException catch (e) {
-      debugPrint('Spotify token refresh failed: \${e.message}');
+      debugPrint('Spotify token refresh failed: ${e.message}');
       return false;
     }
   }
@@ -128,7 +144,7 @@ class SpotifyApiService {
 
   Future<List<SongModel>> fetch_library() async {
     final songs  = <SongModel>[];
-    String? next = '\$_base_url/me/tracks?limit=50&market=GB';
+    String? next = '$_base_url/me/tracks?limit=50&market=GB';
 
     while (next != null) {
       final response = await _get(next);
@@ -150,7 +166,7 @@ class SpotifyApiService {
   }
 
   Future<List<Map<String, dynamic>>> fetch_recently_played({int limit = 50}) async {
-    final response = await _get('\$_base_url/me/player/recently-played?limit=\$limit');
+    final response = await _get('$_base_url/me/player/recently-played?limit=$limit');
     if (response == null) return [];
     return ((response['items'] as List<dynamic>?) ?? []).cast<Map<String, dynamic>>();
   }
@@ -166,8 +182,8 @@ class SpotifyApiService {
     );
     if (playlist_id == null) return;
     await _post(
-      '\$_base_url/playlists/\$playlist_id/tracks',
-      body: {'uris': ['spotify:track:\$spotify_track_id']},
+      '$_base_url/playlists/$playlist_id/tracks',
+      body: {'uris': ['spotify:track:$spotify_track_id']},
     );
   }
 
@@ -180,13 +196,13 @@ class SpotifyApiService {
     );
     if (playlist_id == null) return;
     await _post(
-      '\$_base_url/playlists/\$playlist_id/tracks',
-      body: {'uris': ['spotify:track:\$spotify_track_id']},
+      '$_base_url/playlists/$playlist_id/tracks',
+      body: {'uris': ['spotify:track:$spotify_track_id']},
     );
   }
 
   Future<String?> fetch_user_id() async {
-    final response = await _get('\$_base_url/me');
+    final response = await _get('$_base_url/me');
     return response?['id'] as String?;
   }
 
@@ -203,7 +219,7 @@ class SpotifyApiService {
     if (user_id == null) return null;
 
     final response = await _post(
-      '\$_base_url/users/\$user_id/playlists',
+      '$_base_url/users/$user_id/playlists',
       body: {'name': name, 'description': description, 'public': public},
     );
     if (response == null) return null;
@@ -215,22 +231,22 @@ class SpotifyApiService {
 
   // ── HTTP helpers ──────────────────────────────────────────────────────────
 
-  Future<Map<String, dynamic>?> _get(String url) async {
+  Future<Map<String, dynamic>?> _get(String url, {bool canRetry = true}) async {
     try {
       final token = await _valid_token();
       if (token == null) return null;
       final response = await _dio.get(
         url,
-        options: Options(headers: {'Authorization': 'Bearer \$token'}),
+        options: Options(headers: {'Authorization': 'Bearer $token'}),
       );
       return response.data as Map<String, dynamic>?;
     } on DioException catch (e) {
-      if (e.response?.statusCode == 401) {
+      if (e.response?.statusCode == 401 && canRetry) {
         final refreshed = await refresh_token();
         if (!refreshed) return null;
-        return _get(url);
+        return _get(url, canRetry: false);
       }
-      debugPrint('Spotify GET error: \${e.message}');
+      debugPrint('Spotify GET error: ${e.message}');
       return null;
     }
   }
@@ -238,6 +254,7 @@ class SpotifyApiService {
   Future<Map<String, dynamic>?> _post(
     String url, {
     required Map<String, dynamic> body,
+    bool canRetry = true,
   }) async {
     try {
       final token = await _valid_token();
@@ -246,18 +263,18 @@ class SpotifyApiService {
         url,
         data:    jsonEncode(body),
         options: Options(headers: {
-          'Authorization': 'Bearer \$token',
+          'Authorization': 'Bearer $token',
           'Content-Type':  'application/json',
         }),
       );
       return response.data as Map<String, dynamic>?;
     } on DioException catch (e) {
-      if (e.response?.statusCode == 401) {
+      if (e.response?.statusCode == 401 && canRetry) {
         final refreshed = await refresh_token();
         if (!refreshed) return null;
-        return _post(url, body: body);
+        return _post(url, body: body, canRetry: false);
       }
-      debugPrint('Spotify POST error: \${e.message}');
+      debugPrint('Spotify POST error: ${e.message}');
       return null;
     }
   }
@@ -321,7 +338,7 @@ class SpotifyApiService {
         added_at_ts:   added_at_ts,
       );
     } catch (e) {
-      debugPrint('Track mapping error: \$e');
+      debugPrint('Track mapping error: $e');
       return null;
     }
   }

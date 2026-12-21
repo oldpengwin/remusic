@@ -44,7 +44,27 @@ class IapService {
   // Callbacks — set by view models that need to react to purchase events
   void Function(bool is_premium)? on_premium_changed;
   void Function(String error)?     on_purchase_error;
+  void Function()?                 on_purchase_canceled;
   void Function()?                 on_restore_empty;
+
+  // Multiple view models care about premium (swipe, settings, paywall). The old
+  // single callback let the last screen overwrite the others; listeners let all
+  // of them stay in sync.
+  final Set<void Function(bool)> _premium_listeners = {};
+  Completer<bool>? _restore_completer;
+
+  void add_premium_listener(void Function(bool) listener) =>
+      _premium_listeners.add(listener);
+
+  void remove_premium_listener(void Function(bool) listener) =>
+      _premium_listeners.remove(listener);
+
+  void _notify_premium(bool value) {
+    on_premium_changed?.call(value);
+    for (final listener in List.of(_premium_listeners)) {
+      listener(value);
+    }
+  }
 
   // ── Init ──────────────────────────────────────────────────────────────────
 
@@ -130,16 +150,34 @@ class IapService {
     }
   }
 
-  /// Restores previous purchases.
-  /// Triggers on_premium_changed if a previous purchase is found.
-  /// Triggers on_restore_empty if nothing is found.
-  Future<void> restore() async {
-    if (!_is_available) return;
+  /// Restores previous purchases and resolves when the stream reports one, or
+  /// false when the store has nothing to restore. Bounded by [timeout].
+  Future<bool> restore_and_resolve({
+    Duration timeout = const Duration(seconds: 8),
+  }) async {
+    if (!_is_available) return false;
+    if (_is_premium) return true;
+    _restore_completer = Completer<bool>();
     try {
       await _iap.restorePurchases();
-    } catch (e) {
-      debugPrint('IAP restore error: $e');
+      return await _restore_completer!.future.timeout(
+        timeout,
+        onTimeout: () {
+          _restore_completer = null;
+          return false;
+        },
+      );
+    } catch (error, stack) {
+      debugPrint('IAP restore error: $error\n$stack');
+      _restore_completer = null;
+      return false;
     }
+  }
+
+  /// Backwards-compatible wrapper.
+  Future<void> restore() async {
+    final restored = await restore_and_resolve();
+    if (!restored) on_restore_empty?.call();
   }
 
   // ── Purchase stream handler ───────────────────────────────────────────────
@@ -160,15 +198,17 @@ class IapService {
         break;
 
       case PurchaseStatus.error:
-        final msg = purchase.error?.message ?? 'Unknown error';
-        debugPrint('IAP error: $msg');
-        on_purchase_error?.call(msg);
+        debugPrint('IAP purchase error: ${purchase.error?.message ?? 'unknown'}');
+        on_purchase_error?.call('The purchase didn’t complete. Please try again.');
+        _finish_restore(false);
         if (purchase.pendingCompletePurchase) {
           await _iap.completePurchase(purchase);
         }
         break;
 
       case PurchaseStatus.canceled:
+        _finish_restore(false);
+        on_purchase_canceled?.call();
         // User cancelled — no action needed
         if (purchase.pendingCompletePurchase) {
           await _iap.completePurchase(purchase);
@@ -203,8 +243,17 @@ class IapService {
       await _iap.completePurchase(purchase);
     }
 
-    on_premium_changed?.call(true);
+    _finish_restore(true);
+    _notify_premium(true);
     debugPrint('IAP: premium granted via ${purchase.status.name}');
+  }
+
+  void _finish_restore(bool restored) {
+    final completer = _restore_completer;
+    _restore_completer = null;
+    if (completer != null && !completer.isCompleted) {
+      completer.complete(restored);
+    }
   }
 
   // ── State accessors ───────────────────────────────────────────────────────
