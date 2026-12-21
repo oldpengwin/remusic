@@ -1,4 +1,4 @@
-﻿workflows:
+workflows:
 
   # â”€â”€ iOS Release â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   ios-release:
@@ -42,12 +42,6 @@
       - name: Install Flutter dependencies
         script: flutter pub get
 
-      - name: Generate Riverpod / JSON code
-        script: |
-          flutter pub run build_runner build \
-            --delete-conflicting-outputs
-
-
       - name: Run unit tests
         script: flutter test --coverage
         ignore_failure: false
@@ -56,7 +50,7 @@
         script: |
           flutter build ipa \
             --release \
-            --export-options-plist=/Users/builder/export_options.plist
+            --export-method app-store
 
     artifacts:
       - build/ios/ipa/*.ipa
@@ -117,12 +111,6 @@
       - name: Install Flutter dependencies
         script: flutter pub get
 
-      - name: Generate code
-        script: |
-          flutter pub run build_runner build \
-            --delete-conflicting-outputs
-
-
       - name: Run unit tests
         script: flutter test
         ignore_failure: false
@@ -168,11 +156,6 @@
     scripts:
       - name: Install dependencies
         script: flutter pub get
-
-      - name: Generate code
-        script: |
-          flutter pub run build_runner build \
-            --delete-conflicting-outputs
 
       - name: Analyse
         script: flutter analyze --no-fatal-infos
