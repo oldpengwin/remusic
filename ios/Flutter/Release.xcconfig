@@ -6,5 +6,5 @@
 // every CocoaPods framework target, and those targets do not support profiles.
 CODE_SIGN_STYLE = Manual
 DEVELOPMENT_TEAM = H7D7784WHB
-CODE_SIGN_IDENTITY = "Apple Distribution"
-PROVISIONING_PROFILE_SPECIFIER = "ReMusic AppStore"
+CODE_SIGN_IDENTITY = Apple Distribution
+PROVISIONING_PROFILE_SPECIFIER = ReMusic AppStore
