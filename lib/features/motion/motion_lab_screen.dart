@@ -36,6 +36,7 @@ class _MotionLabScreenState extends State<MotionLabScreen> {
   @override
   Widget build(BuildContext context) {
     return ReMusicPageScaffold(
+      maxContentWidth: 1100,
       child: CustomScrollView(
         slivers: [
           SliverToBoxAdapter(
@@ -117,7 +118,9 @@ class _MotionLabScreenState extends State<MotionLabScreen> {
             sliver: SliverLayoutBuilder(
               builder: (context, constraints) {
                 final width = constraints.crossAxisExtent;
-                final columns = width > 620 ? 5 : (width > 460 ? 4 : 3);
+                final columns = width >= 920
+                    ? 6
+                    : (width > 620 ? 5 : (width > 460 ? 4 : 3));
                 return SliverGrid(
                   gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                     crossAxisCount: columns,

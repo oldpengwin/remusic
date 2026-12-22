@@ -51,6 +51,7 @@ class PrivacyScreen extends StatelessWidget {
       (Icons.delete_outline_rounded, AppStrings.privacy_delete_title, AppStrings.privacy_delete_body),
     ];
     return ReMusicPageScaffold(
+      maxContentWidth: 680,
       child: Column(
         children: [
           ReMusicHeader(

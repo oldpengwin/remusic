@@ -22,6 +22,7 @@ class PaymentScreen extends ConsumerWidget {
     final state = ref.watch(payment_view_model_provider);
     final vm = ref.read(payment_view_model_provider.notifier);
     return ReMusicPageScaffold(
+      maxContentWidth: 640,
       child: state.when(
         loading: () => const Center(child: _PayLoader()),
         error: (error, stack) => _PayError(

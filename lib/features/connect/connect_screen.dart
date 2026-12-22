@@ -45,6 +45,7 @@ class _ConnectScreenState extends ConsumerState<ConnectScreen> {
     final accent = AppColors.accent(context);
 
     return ReMusicPageScaffold(
+      maxContentWidth: 760,
       child: Stack(
         children: [
           Column(
@@ -84,54 +85,79 @@ class _ConnectScreenState extends ConsumerState<ConnectScreen> {
                         ],
                       ),
                       const SizedBox(height: AppSpacing.xl),
-                      ServiceButton(
-                        icon: const Icon(
-                          Icons.queue_music_rounded,
-                          size: 22,
-                          color: Color(0xFF1DB954),
-                        ),
-                        name: 'Spotify',
-                        subtitle: 'Saved songs, playlist write access',
-                        connected: state.spotify_connected,
-                        loading: state.spotify_loading,
-                        on_tap: state.spotify_connected
-                            ? null
-                            : () => setState(
-                                  () => _pending_oauth = OAuthService.spotify,
-                                ),
-                      ),
-                      const SizedBox(height: AppSpacing.sm),
-                      ServiceButton(
-                        icon: Icon(
-                          Icons.apple_rounded,
-                          size: 24,
-                          color: AppColors.ink(context),
-                        ),
-                        name: 'Apple Music',
-                        subtitle: 'Your MusicKit library and playlists',
-                        connected: state.apple_connected,
-                        loading: state.apple_loading,
-                        on_tap: state.apple_connected
-                            ? null
-                            : () => setState(
-                                  () => _pending_oauth = OAuthService.apple,
-                                ),
-                      ),
-                      const SizedBox(height: AppSpacing.sm),
-                      ServiceButton(
-                        icon: const Icon(
-                          Icons.radio_rounded,
-                          size: 22,
-                          color: Color(0xFFD51007),
-                        ),
-                        name: 'Last.fm',
-                        subtitle: 'Discovery and scrobble context (optional)',
-                        connected: state.lastfm_connected,
-                        on_tap: state.lastfm_connected
-                            ? null
-                            : () => setState(
-                                  () => _lastfm_expanded = !_lastfm_expanded,
-                                ),
+                      LayoutBuilder(
+                        builder: (context, constraints) {
+                          final spotify = ServiceButton(
+                            icon: const Icon(
+                              Icons.queue_music_rounded,
+                              size: 22,
+                              color: Color(0xFF1DB954),
+                            ),
+                            name: 'Spotify',
+                            subtitle: 'Saved songs, playlist write access',
+                            connected: state.spotify_connected,
+                            loading: state.spotify_loading,
+                            on_tap: state.spotify_connected
+                                ? null
+                                : () => setState(
+                                      () => _pending_oauth =
+                                          OAuthService.spotify,
+                                    ),
+                          );
+                          final apple = ServiceButton(
+                            icon: Icon(
+                              Icons.apple_rounded,
+                              size: 24,
+                              color: AppColors.ink(context),
+                            ),
+                            name: 'Apple Music',
+                            subtitle: 'Your MusicKit library and playlists',
+                            connected: state.apple_connected,
+                            loading: state.apple_loading,
+                            on_tap: state.apple_connected
+                                ? null
+                                : () => setState(
+                                      () => _pending_oauth =
+                                          OAuthService.apple,
+                                    ),
+                          );
+                          final lastfm = ServiceButton(
+                            icon: const Icon(
+                              Icons.radio_rounded,
+                              size: 22,
+                              color: Color(0xFFD51007),
+                            ),
+                            name: 'Last.fm',
+                            subtitle:
+                                'Discovery and scrobble context (optional)',
+                            connected: state.lastfm_connected,
+                            on_tap: state.lastfm_connected
+                                ? null
+                                : () => setState(
+                                      () =>
+                                          _lastfm_expanded = !_lastfm_expanded,
+                                    ),
+                          );
+                          return Column(
+                            children: [
+                              if (constraints.maxWidth >= 700)
+                                Row(
+                                  children: [
+                                    Expanded(child: spotify),
+                                    const SizedBox(width: AppSpacing.sm),
+                                    Expanded(child: apple),
+                                  ],
+                                )
+                              else ...[
+                                spotify,
+                                const SizedBox(height: AppSpacing.sm),
+                                apple,
+                              ],
+                              const SizedBox(height: AppSpacing.sm),
+                              lastfm,
+                            ],
+                          );
+                        },
                       ),
                       AnimatedSize(
                         duration: AppMotion.emphasized,

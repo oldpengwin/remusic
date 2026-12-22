@@ -12,6 +12,7 @@ import '../../shared/widgets/moments/moment_glyph.dart';
 import '../../shared/widgets/remusic_button.dart';
 import '../../shared/widgets/remusic_logo.dart';
 import '../../shared/widgets/remusic_page.dart';
+import '../../shared/widgets/remusic_responsive.dart';
 import 'onboarding_view_model.dart';
 
 class OnboardingScreen extends ConsumerWidget {
@@ -31,6 +32,7 @@ class OnboardingScreen extends ConsumerWidget {
 
     return ReMusicPageScaffold(
       safeArea: false,
+      maxContentWidth: 1100,
       child: vm.when(
         loading: () => const _OnboardingLoader(),
         error: (error, stack) => _OnboardingContent(
@@ -82,6 +84,170 @@ class _OnboardingContent extends StatelessWidget {
     final compact = width < 380;
     final orbit = compact ? 148.0 : 182.0;
 
+    final topBar = Row(
+      children: [
+        const RemusicLogo(size: LogoSize.small),
+        const Spacer(),
+        ReMusicPill(
+          label: 'Local-first',
+          icon: Icons.lock_outline_rounded,
+          color: AppColors.inkMuted(context),
+        ),
+      ],
+    );
+
+    final hero = TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: AppMotion.focal,
+      curve: AppMotion.enter,
+      builder: (context, t, child) => Opacity(
+        opacity: t,
+        child: Transform.translate(
+          offset: Offset(0, (1 - t) * 8),
+          child: child,
+        ),
+      ),
+      child: _Hero(orbit: orbit),
+    );
+
+    final headline = Text(
+      'Clear the songs you\'ve outgrown.\nKeep the ones that still sound like you.',
+      style: AppTextStyles.h2(context),
+    );
+
+    final description = Text(
+      'A one-song-at-a-time cleanse of your library, with an ear bath every ten decisions and discovery shaped by what you keep.',
+      style: AppTextStyles.body(context),
+    );
+
+    final cta = RemusicButton(
+      label: 'Start the cleanse',
+      leading_icon: Icons.arrow_forward_rounded,
+      onTap: () => context.push(AppRoutes.connect),
+    );
+
+    final footer = Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        MomentGlyph(
+          moment: UiMoment.lock,
+          size: 20,
+          color: AppColors.inkMuted(context),
+          initialActive: true,
+          interactive: false,
+        ),
+        const SizedBox(width: 6),
+        Flexible(
+          child: Text(
+            '${AppDimensions.free_tier_limit} decisions free · no account · data stays on this device',
+            textAlign: TextAlign.center,
+            style: AppTextStyles.body_small(context).copyWith(
+              fontSize: 11.5,
+            ),
+          ),
+        ),
+      ],
+    );
+
+    final noticeBlock = notice == null
+        ? null
+        : Padding(
+            padding: const EdgeInsets.only(top: AppSpacing.md),
+            child: Text(
+              notice!,
+              style: AppTextStyles.body_small(context).copyWith(
+                color: AppColors.warning(context),
+              ),
+            ),
+          );
+
+    Widget compactLayout() {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          topBar,
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.only(top: AppSpacing.xxl),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  hero,
+                  const SizedBox(height: AppSpacing.xl),
+                  headline,
+                  const SizedBox(height: AppSpacing.sm),
+                  description,
+                  const SizedBox(height: AppSpacing.xl),
+                  const _StepRail(),
+                  if (noticeBlock != null) noticeBlock,
+                  const SizedBox(height: AppSpacing.xl),
+                ],
+              ),
+            ),
+          ),
+          cta,
+          const SizedBox(height: AppSpacing.sm),
+          footer,
+        ],
+      );
+    }
+
+    Widget wideLayout() {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          topBar,
+          Expanded(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.only(top: AppSpacing.xxl),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        hero,
+                        const SizedBox(height: AppSpacing.xl),
+                        headline,
+                        const SizedBox(height: AppSpacing.sm),
+                        description,
+                        const SizedBox(height: AppSpacing.xl),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.xxl),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(
+                        child: SingleChildScrollView(
+                          padding: const EdgeInsets.only(top: AppSpacing.xxl),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const _StepRail(),
+                              if (noticeBlock != null) noticeBlock,
+                              const SizedBox(height: AppSpacing.xl),
+                            ],
+                          ),
+                        ),
+                      ),
+                      cta,
+                      const SizedBox(height: AppSpacing.sm),
+                      footer,
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      );
+    }
+
     return SafeArea(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(
@@ -90,95 +256,9 @@ class _OnboardingContent extends StatelessWidget {
           AppDimensions.screen_h_padding,
           AppSpacing.lg,
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                const RemusicLogo(size: LogoSize.small),
-                const Spacer(),
-                ReMusicPill(
-                  label: 'Local-first',
-                  icon: Icons.lock_outline_rounded,
-                  color: AppColors.inkMuted(context),
-                ),
-              ],
-            ),
-            Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.only(top: AppSpacing.xxl),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    TweenAnimationBuilder<double>(
-                      tween: Tween(begin: 0, end: 1),
-                      duration: AppMotion.focal,
-                      curve: AppMotion.enter,
-                      builder: (context, t, child) => Opacity(
-                        opacity: t,
-                        child: Transform.translate(
-                          offset: Offset(0, (1 - t) * 8),
-                          child: child,
-                        ),
-                      ),
-                      child: _Hero(orbit: orbit),
-                    ),
-                    const SizedBox(height: AppSpacing.xl),
-                    Text(
-                      'Clear the songs you\'ve outgrown.\nKeep the ones that still sound like you.',
-                      style: AppTextStyles.h2(context),
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-                    Text(
-                      'A one-song-at-a-time cleanse of your library, with an ear bath every ten decisions and discovery shaped by what you keep.',
-                      style: AppTextStyles.body(context),
-                    ),
-                    const SizedBox(height: AppSpacing.xl),
-                    const _StepRail(),
-                    if (notice != null) ...[
-                      const SizedBox(height: AppSpacing.md),
-                      Text(
-                        notice!,
-                        style: AppTextStyles.body_small(context).copyWith(
-                          color: AppColors.warning(context),
-                        ),
-                      ),
-                    ],
-                    const SizedBox(height: AppSpacing.xl),
-                  ],
-                ),
-              ),
-            ),
-            RemusicButton(
-              label: 'Start the cleanse',
-              leading_icon: Icons.arrow_forward_rounded,
-              onTap: () => context.push(AppRoutes.connect),
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                MomentGlyph(
-                  moment: UiMoment.lock,
-                  size: 20,
-                  color: AppColors.inkMuted(context),
-                  initialActive: true,
-                  interactive: false,
-                ),
-                const SizedBox(width: 6),
-                Flexible(
-                  child: Text(
-                    '${AppDimensions.free_tier_limit} decisions free · no account · data stays on this device',
-                    textAlign: TextAlign.center,
-                    style: AppTextStyles.body_small(context).copyWith(
-                      fontSize: 11.5,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
+        child: width >= AppBreakpoints.twoPane
+            ? wideLayout()
+            : compactLayout(),
       ),
     );
   }

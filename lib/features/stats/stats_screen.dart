@@ -34,6 +34,7 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
   Widget build(BuildContext context) {
     final state = ref.watch(stats_view_model_provider);
     return ReMusicPageScaffold(
+      maxContentWidth: 1000,
       child: Column(
         children: [
           ReMusicHeader(

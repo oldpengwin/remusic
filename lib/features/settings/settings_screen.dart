@@ -37,6 +37,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   Widget build(BuildContext context) {
     final vm_state = ref.watch(settings_view_model_provider);
     return ReMusicPageScaffold(
+      maxContentWidth: 760,
       child: Column(
         children: [
           ReMusicHeader(

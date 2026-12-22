@@ -76,6 +76,7 @@ class _CleanserScreenState extends ConsumerState<CleanserScreen> {
     });
 
     return ReMusicPageScaffold(
+      maxContentWidth: 560,
       child: SafeArea(
         child: Column(
           children: [
