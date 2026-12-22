@@ -21,13 +21,6 @@ workflows:
         XCODE_WORKSPACE:      "ios/Runner.xcworkspace"
         XCODE_SCHEME:         "Runner"
 
-    triggering:
-      events:
-        - push
-      branch_patterns:
-        - pattern: main
-          include: true
-
     scripts:
       - name: Set up code signing identities
         script: |
@@ -91,13 +84,6 @@ workflows:
       vars:
         PACKAGE_NAME: "com.remusic.app"
 
-    triggering:
-      events:
-        - push
-      branch_patterns:
-        - pattern: main
-          include: true
-
     scripts:
       - name: Set up Android keystore
         script: |
@@ -147,13 +133,6 @@ workflows:
     environment:
       flutter: 3.41.6
       java: 17
-
-    triggering:
-      events:
-        - pull_request
-      branch_patterns:
-        - pattern: '*'
-          include: true
 
     scripts:
       - name: Install dependencies
