@@ -17,7 +17,9 @@ import Flutter
 //   stopPreview             → void
 //
 // iOS minimum deployment target: 15.0
-// MusicKit playlist mutation (MutablePlaylist) requires iOS 16+.
+// MusicLibraryRequest and playlist mutation require iOS 16+. On iOS 15 the full
+// Apple Music library request reports IOS_VERSION; Spotify and the downloaded-
+// only MPMediaQuery path remain available.
 // MPMediaQuery for downloaded-only is available from iOS 4 — no version guard needed.
 
 @available(iOS 15.0, *)
@@ -50,7 +52,15 @@ class MusicKitBridge: NSObject, FlutterPlugin {
       result(MusicAuthorization.currentStatus.flutterString)
 
     case "fetchLibrary":
-      Task { await self.fetchLibrary(result: result) }
+      if #available(iOS 16.0, *) {
+        Task { await self.fetchLibrary(result: result) }
+      } else {
+        result(FlutterError(
+          code:    "IOS_VERSION",
+          message: "Apple Music library sync requires iOS 16 or later. Spotify and downloaded-tracks sync still work.",
+          details: nil
+        ))
+      }
 
     case "fetchDownloadedOnly":
       self.fetchDownloadedOnly(result: result)
@@ -86,10 +96,11 @@ class MusicKitBridge: NSObject, FlutterPlugin {
 
   // MARK: - Full library fetch (paginated)
   //
-  // MusicLibraryRequest paginates in batches of up to 500.
-  // We loop until hasNextBatch is false to capture the entire library.
-  // Dart side receives a flat array of all tracks.
+  // MusicLibraryRequest returns a MusicItemCollection whose nextBatch(limit:)
+  // fetches subsequent pages. We drain that cursor into one collection and cap
+  // the page count. Dart receives a flat array of all tracks.
 
+  @available(iOS 16.0, *)
   private func fetchLibrary(result: @escaping FlutterResult) async {
     guard MusicAuthorization.currentStatus == .authorized else {
       result(FlutterError(
@@ -104,19 +115,23 @@ class MusicKitBridge: NSObject, FlutterPlugin {
       var allTracks: [MusicItemID: Song] = [:]
       var request           = MusicLibraryRequest<Song>()
       request.limit         = 500
-      request.offset        = 0
 
-      // Pagination loop — stops when there is no next batch
-      while true {
-        let response = try await request.response()
-        for song in response.items {
-          allTracks[song.id] = song
-        }
-        if response.hasNextBatch {
-          request.offset += response.items.count
+      // MusicLibraryResponse exposes the first collection; MusicItemCollection
+      // owns the cursor and nextBatch(limit:) is the pagination API. Cap the
+      // pages so a broken cursor cannot keep a sync alive forever.
+      let response = try await request.response()
+      var items = response.items
+      var pageCount = 0
+      while items.hasNextBatch, pageCount < 100 {
+        if let next = try await items.nextBatch(limit: 500) {
+          items += next
         } else {
           break
         }
+        pageCount += 1
+      }
+      for song in items {
+        allTracks[song.id] = song
       }
 
       let mapped = allTracks.values.map { mapSong($0) }
@@ -239,8 +254,7 @@ class MusicKitBridge: NSObject, FlutterPlugin {
           targetPlaylist = try await MusicLibrary.shared.createPlaylist(
             name:             playlistName,
             description:      description,
-            authorDisplayName: nil,
-            items:            []
+            authorDisplayName: nil
           )
         }
 
@@ -276,6 +290,7 @@ class MusicKitBridge: NSObject, FlutterPlugin {
 
   /// Maps a MusicKit Song to the flat dictionary Dart expects.
   /// Shape must match _map_track() in apple_music_service.dart exactly.
+  @available(iOS 16.0, *)
   private func mapSong(_ song: Song) -> [String: Any?] {
     return [
       "id":            song.id.rawValue,
