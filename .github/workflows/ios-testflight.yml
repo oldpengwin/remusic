@@ -21,6 +21,13 @@ on:
         description: Build, sign and export the IPA without uploading
         type: boolean
         default: false
+      signing_mode:
+        description: Xcode archive (standard) or manual signing of the unsigned app
+        type: choice
+        default: archive
+        options:
+          - archive
+          - manual
 
 permissions:
   contents: read
@@ -119,7 +126,36 @@ jobs:
             --build-name "$BUILD_NAME" \
             --build-number "$BUILD_NUMBER"
 
+      - name: Sign the unsigned app and package the IPA
+        if: ${{ inputs.signing_mode == 'manual' }}
+        run: |
+          set -euo pipefail
+          APP=$(find build/ios -type d -name Runner.app -print -quit)
+          test -n "$APP"
+          PROFILE="$HOME/Library/MobileDevice/Provisioning Profiles/remusic.mobileprovision"
+          test -f "$PROFILE"
+          IDENTITY=$(security find-identity -v -p codesigning build.keychain | awk -F'"' '/Apple Distribution/ {print $2; exit}')
+          test -n "$IDENTITY"
+          security cms -D -i "$PROFILE" > /tmp/remusic-profile.plist
+          /usr/libexec/PlistBuddy -x -c 'Print :Entitlements' /tmp/remusic-profile.plist > /tmp/remusic-entitlements.plist
+          while IFS= read -r -d '' fw; do
+            codesign --force --sign "$IDENTITY" --timestamp "$fw"
+          done < <(find "$APP/Frameworks" -depth -type d -name '*.framework' -print0)
+          while IFS= read -r -d '' dylib; do
+            codesign --force --sign "$IDENTITY" --timestamp "$dylib"
+          done < <(find "$APP/Frameworks" -type f -name '*.dylib' -print0)
+          cp "$PROFILE" "$APP/embedded.mobileprovision"
+          codesign --force --sign "$IDENTITY" --entitlements /tmp/remusic-entitlements.plist --timestamp "$APP"
+          codesign --verify --deep --strict --verbose=2 "$APP"
+          mkdir -p build/ios/ipa
+          rm -rf build/ios/Payload
+          mkdir -p build/ios/Payload
+          cp -R "$APP" build/ios/Payload/Runner.app
+          (cd build/ios && zip -qry ipa/ReMusic.ipa Payload)
+          ls -l build/ios/ipa
+
       - name: Archive with manual App Store signing
+        if: ${{ inputs.signing_mode != 'manual' }}
         run: |
           set -euo pipefail
           # Signing comes from ios/Flutter/Release.xcconfig so it applies only to
@@ -142,6 +178,7 @@ jobs:
             SWIFT_ENABLE_EXPLICIT_MODULES=NO
 
       - name: Export the .ipa
+        if: ${{ inputs.signing_mode != 'manual' }}
         run: |
           set -euo pipefail
           xcodebuild -exportArchive \
