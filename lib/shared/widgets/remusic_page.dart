@@ -5,22 +5,33 @@ import '../../core/constants/app_text_styles.dart';
 import '../../core/theme/app_tokens.dart';
 import 'remusic_backdrop.dart';
 import 'remusic_button.dart';
+import 'remusic_responsive.dart';
 
 /// Shared page wrapper: ground, ambient field and optional safe area.
+///
+/// On a tablet the page keeps the same full-bleed backdrop while its content
+/// is centred at a comfortable measure. A page whose content genuinely needs
+/// more width (the Motion Lab, the logbook) passes a larger [maxContentWidth].
 class ReMusicPageScaffold extends StatelessWidget {
   final Widget child;
   final bool safeArea;
   final bool resizeToAvoidBottomInset;
+  final double maxContentWidth;
 
   const ReMusicPageScaffold({
     super.key,
     required this.child,
     this.safeArea = true,
     this.resizeToAvoidBottomInset = true,
+    this.maxContentWidth = 760,
   });
 
   @override
   Widget build(BuildContext context) {
+    final content = AppContentWidth(
+      maxWidth: maxContentWidth,
+      child: child,
+    );
     return Scaffold(
       backgroundColor: AppColors.bg(context),
       resizeToAvoidBottomInset: resizeToAvoidBottomInset,
@@ -28,7 +39,7 @@ class ReMusicPageScaffold extends StatelessWidget {
         fit: StackFit.expand,
         children: [
           const ReMusicBackdrop(),
-          if (safeArea) SafeArea(child: child) else child,
+          if (safeArea) SafeArea(child: content) else content,
         ],
       ),
     );
