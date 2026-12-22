@@ -1,6 +1,6 @@
 name: remusic
 description: Rejuvenate your music palette.
-version: 1.1.0+2026122101
+version: 1.0.0+2026122201
 publish_to: none
 
 environment:

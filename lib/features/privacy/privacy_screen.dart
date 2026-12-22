@@ -29,6 +29,18 @@ class PrivacyScreen extends StatelessWidget {
     }
   }
 
+  Future<void> _open_policy(BuildContext context) async {
+    final opened = await launchUrl(
+      Uri.parse(AppStrings.privacy_url),
+      mode: LaunchMode.externalApplication,
+    );
+    if (!opened && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(AppStrings.privacy_url)),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final sections = [
@@ -117,6 +129,12 @@ class PrivacyScreen extends StatelessWidget {
                     style: AppTextStyles.body_small(context),
                   ),
                   const SizedBox(height: AppSpacing.md),
+                  RemusicButton(
+                    label: 'Open full policy',
+                    leading_icon: Icons.open_in_new_rounded,
+                    onTap: () => _open_policy(context),
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
                   RemusicButton(
                     label: 'Email ${AppStrings.privacy_email}',
                     leading_icon: Icons.mail_outline_rounded,

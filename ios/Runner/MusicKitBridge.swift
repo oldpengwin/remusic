@@ -5,7 +5,7 @@ import Flutter
 
 // MusicKitBridge — Flutter Method Channel for MusicKit integration.
 //
-// Channel name: com.remusic.app/musickit
+// Channel name: com.remusic.music/musickit
 //
 // Methods:
 //   requestAuthorization    → String (authorized|denied|restricted|notDetermined)
@@ -27,7 +27,7 @@ class MusicKitBridge: NSObject, FlutterPlugin {
 
   static func register(with registrar: FlutterPluginRegistrar) {
     let channel = FlutterMethodChannel(
-      name: "com.remusic.app/musickit",
+      name: "com.remusic.music/musickit",
       binaryMessenger: registrar.messenger()
     )
     let instance = MusicKitBridge()

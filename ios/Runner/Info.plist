@@ -68,7 +68,7 @@
 			<key>CFBundleTypeRole</key>
 			<string>Editor</string>
 			<key>CFBundleURLName</key>
-			<string>com.remusic.app</string>
+			<string>com.remusic.music</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>remusic</string>

@@ -6,7 +6,7 @@ import '../models/song_model.dart';
 
 // Apple Music / MusicKit integration via a Flutter Method Channel.
 //
-// Channel name: com.remusic.app/musickit
+// Channel name: com.remusic.music/musickit
 // Native implementation: ios/Runner/MusicKitBridge.swift
 //
 // The channel is iOS-only. On Android all methods return empty results
@@ -35,7 +35,7 @@ class AppleMusicService {
   AppleMusicService._();
   static final AppleMusicService instance = AppleMusicService._();
 
-  static const MethodChannel _channel = MethodChannel('com.remusic.app/musickit');
+  static const MethodChannel _channel = MethodChannel('com.remusic.music/musickit');
 
   // ── Authorisation ─────────────────────────────────────────────────────────
 

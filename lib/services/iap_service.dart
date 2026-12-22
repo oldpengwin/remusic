@@ -12,7 +12,7 @@ export 'iap_restore_coordinator.dart';
 
 // In-App Purchase service — StoreKit 2 on iOS, Google Play Billing on Android.
 //
-// Product: com.remusic.app.unlimited
+// Product: com.remusic.music.unlimited
 //   Type: Non-Consumable (one-time purchase, never expires)
 //   Price: £5.99 (set in App Store Connect / Google Play Console)
 //
@@ -35,7 +35,7 @@ class IapService {
   IapService._();
   static final IapService instance = IapService._();
 
-  static const String product_id = 'com.remusic.app.unlimited';
+  static const String product_id = 'com.remusic.music.unlimited';
 
   final InAppPurchase _iap = InAppPurchase.instance;
   StreamSubscription<List<PurchaseDetails>>? _purchase_sub;

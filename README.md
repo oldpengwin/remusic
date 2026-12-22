@@ -67,7 +67,7 @@ place, and both MusicKit Swift sources parse under `swiftc`.
 
 ReMusic has no account system and no backend. Your library, decisions, and taste profile live entirely on your device. Network calls go to your connected music service (Spotify/Apple Music) to read your library and manage playlists, to Last.fm for discovery recommendations, and to Google AdMob for the optional ad-supported ear bath; ad measurement follows your iOS tracking choice. There is no ReMusic server collecting your library.
 
-[Privacy Policy](https://oldpengwin.github.io/remusic-privacy)
+[Privacy Policy](https://oldpengwin.github.io/remusic-privacy/) · [Support](https://oldpengwin.github.io/remusic-privacy/support.html)
 
 ---
 

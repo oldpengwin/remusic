@@ -16,8 +16,8 @@ workflows:
         - ios_signing
 
       vars:
-        BUNDLE_ID:            "com.remusic.app"
-        APP_STORE_APP_ID:     "6766140273"
+        BUNDLE_ID:            "com.remusic.music"
+        APP_STORE_APP_ID:     "6850462641"
         XCODE_WORKSPACE:      "ios/Runner.xcworkspace"
         XCODE_SCHEME:         "Runner"
 
@@ -63,6 +63,8 @@ workflows:
         key_id:    $APP_STORE_CONNECT_KEY_IDENTIFIER
         issuer_id: $APP_STORE_CONNECT_ISSUER_ID
         submit_to_testflight: true
+        beta_groups:
+          - ReMusic Testers
         submit_to_app_store: false
 
       email:

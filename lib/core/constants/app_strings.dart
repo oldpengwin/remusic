@@ -9,10 +9,11 @@ class AppStrings {
   static const String app_name        = 'ReMusic';
   static const String app_tagline     = 'Rejuvenate your music palette.';
   static const String app_subtitle    = 'Clean out the forgotten, rediscover what you love.';
-  static const String app_version     = '1.1.0';
-  static const String app_bundle_id   = 'com.remusic.app';
+  static const String app_version     = '1.0.0';
+  static const String app_bundle_id   = 'com.remusic.music';
   static const String built_by        = 'Made with ♪ by remusic';
-  static const String privacy_email   = 'privacy@remusic.app';
+  static const String privacy_email   = 'remusicsupport@gmail.com';
+  static const String privacy_url     = 'https://oldpengwin.github.io/remusic-privacy/';
 
   // ── Onboarding ────────────────────────────────────────────────────────────
   static const String onboard_perk_1  = 'Free for your first 300 decisions';
@@ -153,7 +154,7 @@ class AppStrings {
   static const String iap_title               = 'In-App Purchase';
   static const String iap_product_title       = 'ReMusic Unlimited';
   static const String iap_product_sub         = 'One-time purchase · No subscription';
-  static const String iap_product_id          = 'com.remusic.app.unlimited';
+  static const String iap_product_id          = 'com.remusic.music.unlimited';
   static const String iap_purchase_btn        = 'Purchase with Apple ID';
   static const String iap_restore_btn         = 'Restore Purchases';
   static const String iap_legal               =
@@ -214,7 +215,7 @@ class AppStrings {
 
   // ── Privacy Policy ────────────────────────────────────────────────────────
   static const String privacy_title         = 'Privacy Policy';
-  static const String privacy_updated       = 'Last updated: March 2026';
+  static const String privacy_updated       = 'Effective 22 December 2026';
   static const String privacy_data_title    = 'Data We Collect';
   static const String privacy_data_body     =
       'ReMusic stores all data locally on your device. We do not operate servers that collect your personal information. Song decisions, nostalgia counters, and taste vectors are stored in on-device SQLite and iOS Keychain only.';
@@ -223,15 +224,15 @@ class AppStrings {
       'When you connect Spotify or Apple Music, we access your library metadata via their official APIs. OAuth tokens are stored securely in iOS Keychain.';
   static const String privacy_ads_title     = 'Analytics & Ads';
   static const String privacy_ads_body      =
-      'If you permit tracking via the iOS ATT prompt, we use Apple\'s SKAdNetwork for anonymous ad measurement. Ads are served via Google AdMob. Opt out anytime in iOS Settings → Privacy → Tracking.';
+      'Free ear baths may offer a rewarded ad served by Google AdMob. Google may collect device identifiers, approximate location, ad interactions and diagnostics under its own policy. If you allow tracking at the iOS ATT prompt, the advertising identifier may be used for measurement and personalisation; decline in iOS Settings → Privacy & Security → Tracking to limit it.';
   static const String privacy_lastfm_title  = 'Last.fm API Keys';
   static const String privacy_lastfm_body   =
       'Your Last.fm API key is stored exclusively in iOS Keychain using kSecClassGenericPassword. It is never transmitted to ReMusic servers.';
   static const String privacy_delete_title  = 'Deletion';
   static const String privacy_delete_body   =
-      'Deleting the app removes all locally stored data permanently. No account exists to delete.';
+      'Deleting the app removes the local database. iOS Keychain items such as service tokens and the premium entitlement may persist according to iOS behaviour; disconnect a service inside ReMusic before deleting to remove its credentials. There is no ReMusic account to delete.';
   static const String privacy_contact_title = 'Contact';
-  static const String privacy_contact_body  = 'privacy@remusic.app';
+  static const String privacy_contact_body  = 'remusicsupport@gmail.com';
 
   // ── OAuth ─────────────────────────────────────────────────────────────────
   static const String oauth_permission       = 'wants permission to access your library';
