@@ -108,6 +108,7 @@ jobs:
           security create-keychain -p actions build.keychain
           security default-keychain -s build.keychain
           security unlock-keychain -p actions build.keychain
+          security set-keychain-settings -lut 21600 build.keychain
           security import /tmp/sign/signing.p12 -k build.keychain -P "$P12_PASSWORD" -T /usr/bin/codesign
           security set-key-partition-list -S apple-tool:,apple: -s -k actions build.keychain
           rm -rf /tmp/sign
@@ -136,6 +137,7 @@ jobs:
           test -f "$PROFILE"
           IDENTITY=$(security find-identity -v -p codesigning build.keychain | awk -F'"' '/Apple Distribution/ {print $2; exit}')
           test -n "$IDENTITY"
+          security unlock-keychain -p actions build.keychain
           security cms -D -i "$PROFILE" > /tmp/remusic-profile.plist
           /usr/libexec/PlistBuddy -x -c 'Print :Entitlements' /tmp/remusic-profile.plist > /tmp/remusic-entitlements.plist
           while IFS= read -r -d '' fw; do
@@ -161,6 +163,8 @@ jobs:
           # Signing comes from ios/Flutter/Release.xcconfig so it applies only to
           # the Runner target. Passing these on the xcodebuild command line would
           # also stamp the CocoaPods framework targets, which cannot take profiles.
+          # Re-unlock the keychain: the unsigned build can outlast its idle lock.
+          security unlock-keychain -p actions build.keychain
           #
           # Run one target at a time. The macOS 15 runners twice deadlocked on
           # parallel pod Swift compilation (different targets each time), while
@@ -181,6 +185,7 @@ jobs:
         if: ${{ inputs.signing_mode != 'manual' }}
         run: |
           set -euo pipefail
+          security unlock-keychain -p actions build.keychain
           xcodebuild -exportArchive \
             -archivePath build/ios/Runner.xcarchive \
             -exportOptionsPlist ios/ExportOptions.plist \
