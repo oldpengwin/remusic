@@ -1,13 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
-  "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <!-- MusicKit is the only explicit capability needed by this target. The
-       app uses local notifications and StoreKit 2, which need no extra
-       entitlements. Keeping this file minimal prevents release provisioning
-       profiles from being asked for capabilities the app does not use. -->
-  <key>com.apple.developer.musickit</key>
-  <true/>
+  <!-- MusicKit is a runtime service controlled by the App ID capability, not a
+       provisioning-profile entitlement. Adding com.apple.developer.musickit here
+       requires an entitlement Apple does not issue. StoreKit 2 and
+       local notifications also need no entitlement. Keep this file deliberately
+       empty unless a real entitlement (for example app groups) is added. -->
 </dict>
 </plist>
