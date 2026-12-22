@@ -39,6 +39,7 @@ jobs:
       FETCH_KEY_ID: ${{ secrets.ASC_KEY_ID }}
       FETCH_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
       REMUSIC_GROUP_ID: 3ccc1d3b-107f-401e-b4bb-949208fe1ac3
+      REMUSIC_INTERNAL_GROUP_ID: dcf4e8d5-8879-4f4a-b072-0fcf09bbb659
     steps:
       - uses: actions/checkout@v4
 
@@ -165,7 +166,7 @@ jobs:
         run: |
           python3 -c "import cryptography" 2>/dev/null || python3 -m pip install --user cryptography
 
-      - name: Assign build to external testers and write What to Test
+      - name: Assign build to internal and external testers and write What to Test
         if: ${{ inputs.dry_run == false }}
         env:
           BUILD_NUMBER: ${{ github.run_id }}
@@ -173,6 +174,14 @@ jobs:
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
         run: |
           set -euo pipefail
+          python3 tools/assign_build.py \
+            --app 6850462641 \
+            --build "$BUILD_NUMBER" \
+            --group "$REMUSIC_INTERNAL_GROUP_ID" \
+            --key-id "$ASC_KEY_ID" \
+            --issuer "$ASC_ISSUER_ID" \
+            --key-path "$HOME/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8" \
+            --what "ReMusic: clean your playlists. Swipe through your saved library, keep what still sounds like you, and use the ear bath to reset every ten decisions."
           python3 tools/assign_build.py \
             --app 6850462641 \
             --build "$BUILD_NUMBER" \
