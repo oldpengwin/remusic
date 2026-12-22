@@ -125,10 +125,15 @@ jobs:
           # Signing comes from ios/Flutter/Release.xcconfig so it applies only to
           # the Runner target. Passing these on the xcodebuild command line would
           # also stamp the CocoaPods framework targets, which cannot take profiles.
+          #
+          # Run one target at a time. The macOS 15 runners twice deadlocked on
+          # parallel pod Swift compilation (different targets each time), while
+          # this serial form finishes deterministically.
           xcodebuild \
             -workspace ios/Runner.xcworkspace \
             -scheme Runner \
             -configuration Release \
+            -jobs 1 \
             -destination 'generic/platform=iOS' \
             -archivePath build/ios/Runner.xcarchive \
             archive
