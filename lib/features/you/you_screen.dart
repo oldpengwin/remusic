@@ -11,6 +11,7 @@ import '../../core/theme/app_tokens.dart';
 import '../../shared/widgets/charts.dart';
 import '../../shared/widgets/moments/moment_glyph.dart';
 import '../../shared/widgets/remusic_button.dart';
+import '../../shared/widgets/remusic_responsive.dart';
 import '../../shared/widgets/tab_bar_widget.dart';
 import '../stats/stats_view_model.dart';
 
@@ -39,121 +40,163 @@ class _YouScreenState extends ConsumerState<YouScreen> {
       backgroundColor: Colors.transparent,
       body: SafeArea(
         bottom: false,
-        child: ListView(
-          padding: EdgeInsets.fromLTRB(
-            AppDimensions.screen_h_padding,
-            AppSpacing.xs,
-            AppDimensions.screen_h_padding,
-            MediaQuery.paddingOf(context).bottom + kTabBarSpace + AppSpacing.lg,
+        child: AppContentWidth(
+          maxWidth: 1000,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final wide = constraints.maxWidth >= AppBreakpoints.twoPane;
+              return ListView(
+                padding: EdgeInsets.fromLTRB(
+                  AppDimensions.screen_h_padding,
+                  AppSpacing.xs,
+                  AppDimensions.screen_h_padding,
+                  MediaQuery.paddingOf(context).bottom +
+                      kTabBarSpace +
+                      AppSpacing.lg,
+                ),
+                children: [
+                  _buildHeader(context),
+                  const SizedBox(height: AppSpacing.lg),
+                  if (wide)
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(flex: 5, child: _buildSummary(stats)),
+                        const SizedBox(width: AppSpacing.lg),
+                        Expanded(flex: 4, child: _buildDoors(context)),
+                      ],
+                    )
+                  else ...[
+                    _buildSummary(stats),
+                    const SizedBox(height: AppSpacing.xl),
+                    _buildDoors(context),
+                  ],
+                  const SizedBox(height: AppSpacing.xl),
+                  _buildFooter(context),
+                ],
+              );
+            },
           ),
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('You', style: AppTextStyles.h2(context)),
-                      Text(
-                        'Your library, your numbers, your doors.',
-                        style: AppTextStyles.body_small(context),
-                      ),
-                    ],
-                  ),
-                ),
-                RemusicIconButton(
-                  icon: Icons.settings_rounded,
-                  semantic_label: 'Open settings',
-                  filled: true,
-                  onTap: () => context.push(AppRoutes.settings),
-                ),
-              ],
-            ),
-            const SizedBox(height: AppSpacing.lg),
-            stats.when(
-              loading: () => const _SummaryLoading(),
-              error: (_, __) => _SummaryError(
-                onRetry: () =>
-                    ref.read(stats_view_model_provider.notifier).refresh(),
-              ),
-              data: (state) => _SummaryCard(state: state),
-            ),
-            const SizedBox(height: AppSpacing.xl),
-            Text('Your app', style: AppTextStyles.section_label(context)),
-            const SizedBox(height: AppSpacing.xs),
-            _Door(
-              icon: Icons.show_chart_rounded,
-              title: 'Full logbook',
-              subtitle: 'Clear rate, milestones and space freed',
-              onTap: () => context.push(AppRoutes.stats),
-            ),
-            _Door(
-              icon: Icons.tune_rounded,
-              title: 'Settings',
-              subtitle: 'Services, haptics, audio and theme',
-              onTap: () => context.push(AppRoutes.settings),
-            ),
-            _Door(
-              icon: Icons.shield_outlined,
-              title: 'Privacy',
-              subtitle: 'What stays on this device',
-              onTap: () => context.push(AppRoutes.privacy),
-            ),
-            _Door(
-              icon: Icons.lock_open_rounded,
-              title: 'Unlock unlimited',
-              subtitle: 'One payment · no subscription',
-              onTap: () => context.push(AppRoutes.payment),
-            ),
-            const SizedBox(height: AppSpacing.lg),
-            Text('Craft', style: AppTextStyles.section_label(context)),
-            const SizedBox(height: AppSpacing.xs),
-            Container(
-              decoration: BoxDecoration(
-                color: AppColors.surface(context),
-                borderRadius: BorderRadius.circular(AppRadii.lg),
-                border: Border.all(color: AppColors.line(context)),
-              ),
-              child: ListTile(
-                minTileHeight: 74,
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.md,
-                  vertical: 6,
-                ),
-                leading: SizedBox(
-                  width: 44,
-                  height: 44,
-                  child: MomentGlyph(
-                    moment: UiMoment.orbitPair,
-                    size: 44,
-                    color: AppColors.accent(context),
-                    initialActive: true,
-                    loop: true,
-                    interactive: false,
-                  ),
-                ),
-                title: Text('Motion lab', style: AppTextStyles.label(context)),
-                subtitle: Text(
-                  'The 36 small interactions behind ReMusic',
-                  style: AppTextStyles.body_small(context),
-                ),
-                trailing: Icon(
-                  Icons.chevron_right_rounded,
-                  color: AppColors.inkMuted(context),
-                ),
-                onTap: () => context.push(AppRoutes.motionLab),
-              ),
-            ),
-            const SizedBox(height: AppSpacing.xl),
-            Center(
-              child: Text(
-                'ReMusic · local-first · not affiliated with Spotify, Apple Music or Last.fm',
-                textAlign: TextAlign.center,
-                style: AppTextStyles.body_small(context).copyWith(fontSize: 10.5),
-              ),
-            ),
-          ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildHeader(BuildContext context) {
+    return Row(
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('You', style: AppTextStyles.h2(context)),
+              Text(
+                'Your library, your numbers, your doors.',
+                style: AppTextStyles.body_small(context),
+              ),
+            ],
+          ),
+        ),
+        RemusicIconButton(
+          icon: Icons.settings_rounded,
+          semantic_label: 'Open settings',
+          filled: true,
+          onTap: () => context.push(AppRoutes.settings),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSummary(AsyncValue<StatsState> stats) {
+    return stats.when(
+      loading: () => const _SummaryLoading(),
+      error: (_, __) => _SummaryError(
+        onRetry: () =>
+            ref.read(stats_view_model_provider.notifier).refresh(),
+      ),
+      data: (state) => _SummaryCard(state: state),
+    );
+  }
+
+  Widget _buildDoors(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Your app', style: AppTextStyles.section_label(context)),
+        const SizedBox(height: AppSpacing.xs),
+        _Door(
+          icon: Icons.show_chart_rounded,
+          title: 'Full logbook',
+          subtitle: 'Clear rate, milestones and space freed',
+          onTap: () => context.push(AppRoutes.stats),
+        ),
+        _Door(
+          icon: Icons.tune_rounded,
+          title: 'Settings',
+          subtitle: 'Services, haptics, audio and theme',
+          onTap: () => context.push(AppRoutes.settings),
+        ),
+        _Door(
+          icon: Icons.shield_outlined,
+          title: 'Privacy',
+          subtitle: 'What stays on this device',
+          onTap: () => context.push(AppRoutes.privacy),
+        ),
+        _Door(
+          icon: Icons.lock_open_rounded,
+          title: 'Unlock unlimited',
+          subtitle: 'One payment · no subscription',
+          onTap: () => context.push(AppRoutes.payment),
+        ),
+        const SizedBox(height: AppSpacing.lg),
+        Text('Craft', style: AppTextStyles.section_label(context)),
+        const SizedBox(height: AppSpacing.xs),
+        Container(
+          decoration: BoxDecoration(
+            color: AppColors.surface(context),
+            borderRadius: BorderRadius.circular(AppRadii.lg),
+            border: Border.all(color: AppColors.line(context)),
+          ),
+          child: ListTile(
+            minTileHeight: 74,
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.md,
+              vertical: 6,
+            ),
+            leading: SizedBox(
+              width: 44,
+              height: 44,
+              child: MomentGlyph(
+                moment: UiMoment.orbitPair,
+                size: 44,
+                color: AppColors.accent(context),
+                initialActive: true,
+                loop: true,
+                interactive: false,
+              ),
+            ),
+            title: Text('Motion lab', style: AppTextStyles.label(context)),
+            subtitle: Text(
+              'The 36 small interactions behind ReMusic',
+              style: AppTextStyles.body_small(context),
+            ),
+            trailing: Icon(
+              Icons.chevron_right_rounded,
+              color: AppColors.inkMuted(context),
+            ),
+            onTap: () => context.push(AppRoutes.motionLab),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildFooter(BuildContext context) {
+    return Center(
+      child: Text(
+        'ReMusic · local-first · not affiliated with Spotify, Apple Music or Last.fm',
+        textAlign: TextAlign.center,
+        style: AppTextStyles.body_small(context).copyWith(fontSize: 10.5),
       ),
     );
   }

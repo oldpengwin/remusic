@@ -11,6 +11,8 @@ import '../../core/theme/app_tokens.dart';
 import '../../shared/widgets/moments/moment_glyph.dart';
 import '../../shared/widgets/remusic_button.dart';
 import '../../shared/widgets/remusic_logo.dart';
+import '../../shared/widgets/remusic_responsive.dart';
+import '../../shared/widgets/tab_bar_widget.dart';
 import '../../shared/widgets/toast_overlay.dart';
 import 'swipe_view_model.dart';
 import 'widgets/action_buttons.dart';
@@ -61,123 +63,184 @@ class _SwipeScreenState extends ConsumerState<SwipeScreen> {
     final vm = ref.read(swipe_view_model_provider.notifier);
     final gated = state.session.free_tier_exhausted;
     final hasCard = !gated && !state.stack_exhausted && state.current_song != null;
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
+
+    final actions = hasCard
+        ? ActionButtons(
+            on_delete: () => _card_key.currentState?.trigger_delete(),
+            on_keep: () => _card_key.currentState?.trigger_keep(),
+          )
+        : null;
 
     return Stack(
       children: [
         EdgeGlowOverlay(drag_x: _drag_x),
-        SafeArea(
-          bottom: false,
-          child: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppDimensions.screen_h_padding,
-                  AppSpacing.xs,
-                  AppDimensions.screen_h_padding,
-                  AppSpacing.xs,
-                ),
-                child: Row(
+        AppContentWidth(
+          maxWidth: 1100,
+          child: SafeArea(
+            bottom: false,
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final wide = constraints.maxWidth >= AppBreakpoints.twoPane;
+                final cardStage = _buildCardStage(context, state, vm, gated);
+                if (!wide) {
+                  return Column(
+                    children: [
+                      _buildHeader(context),
+                      const SizedBox(height: AppSpacing.xs),
+                      DecisionCounter(session: state.session),
+                      Expanded(child: cardStage),
+                      if (actions != null)
+                        actions
+                      else
+                        SizedBox(height: bottomInset + 70),
+                    ],
+                  );
+                }
+
+                return Column(
                   children: [
-                    const RemusicLogo(size: LogoSize.small),
-                    const SizedBox(width: AppSpacing.sm),
+                    _buildHeader(context),
                     Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Text('Clear', style: AppTextStyles.h2(context)),
-                          Text(
-                            'Forgotten songs first',
-                            style: AppTextStyles.body_small(context),
+                          Expanded(
+                            child: Padding(
+                              padding: EdgeInsets.only(
+                                bottom: bottomInset + kTabBarSpace - 8,
+                              ),
+                              child: cardStage,
+                            ),
+                          ),
+                          SizedBox(
+                            width: 380,
+                            child: Column(
+                              children: [
+                                DecisionCounter(session: state.session),
+                                const Spacer(),
+                                if (actions != null)
+                                  actions
+                                else
+                                  const SizedBox(height: 1),
+                              ],
+                            ),
                           ),
                         ],
                       ),
                     ),
-                    RemusicIconButton(
-                      icon: Icons.tune_rounded,
-                      semantic_label: 'Open settings',
-                      filled: true,
-                      onTap: () => context.push(AppRoutes.settings),
-                    ),
                   ],
-                ),
-              ),
-              const SizedBox(height: AppSpacing.xs),
-              DecisionCounter(session: state.session),
-              Expanded(
-                child: gated
-                    ? _PaywallGate(
-                        onUnlock: () => context.push(AppRoutes.payment),
-                      )
-                    : state.stack_exhausted
-                        ? _ExhaustedState(
-                            onDiscover: () => context.go(AppRoutes.discover),
-                            onRefresh: () =>
-                                ref.invalidate(swipe_view_model_provider),
-                          )
-                        : state.current_song == null
-                        ? const _SwipeLoader()
-                        : Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: AppDimensions.screen_h_padding,
-                            ),
-                            child: Center(
-                              child: FittedBox(
-                                fit: BoxFit.scaleDown,
-                                alignment: Alignment.center,
-                                child: SizedBox(
-                                  width: 340,
-                                  height: 480,
-                                  child: Stack(
-                                    children: [
-                                      Positioned.fill(
-                                        child: Transform.translate(
-                                          offset: const Offset(0, 12),
-                                          child: Transform.scale(
-                                            scale: 0.96,
-                                            child: DecoratedBox(
-                                              decoration: BoxDecoration(
-                                                color: AppColors.surfaceAlt(context),
-                                                borderRadius: BorderRadius.circular(
-                                                  AppDimensions.card_border_r,
-                                                ),
-                                                border: Border.all(
-                                                  color: AppColors.line(context),
-                                                ),
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                      SwipeCardStack(
-                                        key: _card_key,
-                                        song: state.current_song,
-                                        is_playing: _is_playing,
-                                        on_play_tap: () => _onPlayTap(vm),
-                                        on_delete: () => _onDelete(vm),
-                                        on_keep: () => _onKeep(vm),
-                                        on_drag_update: (dx) =>
-                                            setState(() => _drag_x = dx),
-                                        vibration_enabled: state.vibration_enabled,
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-              ),
-              if (hasCard)
-                ActionButtons(
-                  on_delete: () => _card_key.currentState?.trigger_delete(),
-                  on_keep: () => _card_key.currentState?.trigger_keep(),
-                )
-              else
-                SizedBox(height: MediaQuery.paddingOf(context).bottom + 70),
-            ],
+                );
+              },
+            ),
           ),
         ),
         ToastOverlay(controller: _toast_ctrl),
       ],
+    );
+  }
+
+  Widget _buildHeader(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppDimensions.screen_h_padding,
+        AppSpacing.xs,
+        AppDimensions.screen_h_padding,
+        AppSpacing.xs,
+      ),
+      child: Row(
+        children: [
+          const RemusicLogo(size: LogoSize.small),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Clear', style: AppTextStyles.h2(context)),
+                Text(
+                  'Forgotten songs first',
+                  style: AppTextStyles.body_small(context),
+                ),
+              ],
+            ),
+          ),
+          RemusicIconButton(
+            icon: Icons.tune_rounded,
+            semantic_label: 'Open settings',
+            filled: true,
+            onTap: () => context.push(AppRoutes.settings),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCardStage(
+    BuildContext context,
+    SwipeState state,
+    SwipeViewModel vm,
+    bool gated,
+  ) {
+    if (gated) {
+      return _PaywallGate(
+        onUnlock: () => context.push(AppRoutes.payment),
+      );
+    }
+    if (state.stack_exhausted) {
+      return _ExhaustedState(
+        onDiscover: () => context.go(AppRoutes.discover),
+        onRefresh: () => ref.invalidate(swipe_view_model_provider),
+      );
+    }
+    if (state.current_song == null) return const _SwipeLoader();
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppDimensions.screen_h_padding,
+      ),
+      child: Center(
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.center,
+          child: SizedBox(
+            width: 340,
+            height: 500,
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: Transform.translate(
+                    offset: const Offset(0, 12),
+                    child: Transform.scale(
+                      scale: 0.96,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: AppColors.surfaceAlt(context),
+                          borderRadius: BorderRadius.circular(
+                            AppDimensions.card_border_r,
+                          ),
+                          border: Border.all(
+                            color: AppColors.line(context),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                SwipeCardStack(
+                  key: _card_key,
+                  song: state.current_song,
+                  is_playing: _is_playing,
+                  on_play_tap: () => _onPlayTap(vm),
+                  on_delete: () => _onDelete(vm),
+                  on_keep: () => _onKeep(vm),
+                  on_drag_update: (dx) => setState(() => _drag_x = dx),
+                  vibration_enabled: state.vibration_enabled,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 
