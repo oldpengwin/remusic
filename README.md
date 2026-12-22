@@ -43,14 +43,14 @@ Ads appear only during the ear bath cleanser as an option to skip the wait. They
 
 ## Platforms
 
-- iOS 15.0+
+- iOS 15.0+ (full Apple Music library sync requires iOS 16.0+)
 - Android 5.0+ (API 21+)
 
 ---
 
 ## Built with
 
-Flutter · Riverpod · SQLite · Spotify Web API · Apple MusicKit · Last.fm · AcousticBrainz · AdMob · StoreKit 2 · Codemagic
+Flutter · Riverpod · SQLite · Spotify Web API · Apple MusicKit · Last.fm · AcousticBrainz · AdMob · StoreKit 2 · GitHub Actions
 
 ---
 
