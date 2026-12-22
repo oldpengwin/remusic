@@ -53,7 +53,7 @@ class MusicKitBridge: NSObject, FlutterPlugin {
 
     case "fetchLibrary":
       if #available(iOS 16.0, *) {
-        Task { await self.fetchLibrary(result: result) }
+        self.startFetchLibrary(result: result)
       } else {
         result(FlutterError(
           code:    "IOS_VERSION",
@@ -99,6 +99,11 @@ class MusicKitBridge: NSObject, FlutterPlugin {
   // MusicLibraryRequest returns a MusicItemCollection whose nextBatch(limit:)
   // fetches subsequent pages. We drain that cursor into one collection and cap
   // the page count. Dart receives a flat array of all tracks.
+
+  @available(iOS 16.0, *)
+  private func startFetchLibrary(result: @escaping FlutterResult) {
+    Task { await self.fetchLibrary(result: result) }
+  }
 
   @available(iOS 16.0, *)
   private func fetchLibrary(result: @escaping FlutterResult) async {
