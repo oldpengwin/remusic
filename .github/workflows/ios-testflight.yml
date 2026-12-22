@@ -128,7 +128,9 @@ jobs:
           #
           # Run one target at a time. The macOS 15 runners twice deadlocked on
           # parallel pod Swift compilation (different targets each time), while
-          # this serial form finishes deterministically.
+          # this serial form finishes deterministically. Explicit Swift modules
+          # also stall the pod scan on Xcode 26.3, so keep that feature off for
+          # the archive; the Flutter build phase has already compiled the app.
           xcodebuild \
             -workspace ios/Runner.xcworkspace \
             -scheme Runner \
@@ -136,7 +138,8 @@ jobs:
             -jobs 1 \
             -destination 'generic/platform=iOS' \
             -archivePath build/ios/Runner.xcarchive \
-            archive
+            archive \
+            SWIFT_ENABLE_EXPLICIT_MODULES=NO
 
       - name: Export the .ipa
         run: |
