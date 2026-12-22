@@ -1,13 +1,15 @@
 # Verification record
 
-Run on 21 December 2026 on the Windows build host.
+Run on 21–22 December 2026 on the Windows build host.
 
 ## Local checks
 
 | check | command | result |
 |---|---|---|
 | static analysis | `flutter analyze --no-fatal-infos` | **No issues found** |
-| unit + widget suite | `flutter test --reporter compact` | **62 passed** |
+| unit + widget suite | `flutter test --reporter compact` | **78 passed** |
+| tablet and split-view layouts | `flutter test test/widget/screens_smoke_test.dart` | **all pages at 320, 507, 744, 834, 1024, 1194 and 1366 logical px; 1.3× text; no overflow** |
+| iPad orientation declaration | `flutter test test/config/ios_orientation_test.dart` | **all four iPad multitasking orientations present** |
 | Swift syntax — app delegate | `swiftc -parse ios/Runner/AppDelegate.swift` | **exit 0** |
 | Swift syntax — MusicKit bridge | `swiftc -parse ios/Runner/MusicKitBridge.swift` | **exit 0** |
 | 1024 px app icon | Pillow inspection | RGB, no alpha channel |
@@ -28,23 +30,33 @@ What the suite covers:
 - single-flight IAP restore resolves correctly when the store reports a
   transaction while `restorePurchases()` is still awaiting, and when two restore
   taps overlap;
-- every new screen renders at 390×844 with seeded data and no overflow;
+- every screen renders at 390×844 with seeded data and no overflow;
+- every screen renders at 320, 507, 744, 834, 1024, 1194 and 1366 logical
+  widths with the iOS safe area applied, plus a 1.3× text pass at 834;
+- Discover reflows to two panes on a tablet and stacks again at 507; onboarding
+  moves its steps beside the story; Connect pairs the two music services;
+  Swipe moves the session counter beside the sleeve; You moves its doors beside
+  the logbook;
+- the tablet tab dock is capped at 560 logical px and centred;
+- the iPad bundle declares all four multitasking orientations;
 - the SQLite schema, DAO ordering and decision persistence paths.
 
 ## Distribution
 
-- App Store Connect API authentication succeeds, but `GET /v1/apps` returns
-  `403 FORBIDDEN.REQUIRED_AGREEMENTS_MISSING_OR_EXPIRED` — "A required agreement
-  is missing or has expired." The account holder must accept the outstanding
-  App Store Connect agreement before the API key can manage the app or upload a
-  build.
-- Codemagic receives GitHub push and pull-request webhooks (GitHub records
-  HTTP 202 deliveries), but this session has no Codemagic API token and the
-  Codemagic web app requires an authenticated login that was not available.
-  Build/log inspection and TestFlight upload therefore cannot be verified from
-  this machine.
-- TestFlight delivery: **BLOCKED** by the missing App Store Connect agreement,
-  not PASS. The intended tester address is `ayaz10@icloud.com`.
+- App Store Connect app `6850462641` exists for bundle `com.remusic.music`. The
+  current team API key reaches it. The earlier 403 belonged to the old ReMusic
+  team key and is no longer the blocker.
+- The first full iOS build (workflow run `50965846484`) compiled, archived,
+  exported and signed. Altool delivered it, but the service rejected the bundle
+  for iPad multitasking orientation support; the workflow's upload step
+  incorrectly reported success. No build reached TestFlight.
+- The upload step now treats altool's "Failed to upload package" and validation
+  messages as failures. The iPad orientation list now includes all four
+  orientations. A new macOS build is required to upload the corrected IPA.
+- Tester `ayaz10@icloud.com` is in both the internal and external TestFlight
+  groups. No invitation has been sent because no installable build exists yet.
+- Codemagic is no longer part of the release path; its automatic triggers are
+  disabled.
 
 ## Pull request
 

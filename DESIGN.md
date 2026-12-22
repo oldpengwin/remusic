@@ -106,9 +106,9 @@ one-sided accent bar.
   the hero; metadata never competes with it.
 - **Sheet:** 28 top radius, drag handle, 200ms backdrop, spring in (damping 22,
   stiffness 260) and faster close. Escape/backdrop dismiss.
-- **Tab bar:** edge-to-edge glass dock on iOS only, solid ink surface on
-  Android; 64dp bar, 40×3 active indicator, 52dp min target. Three tabs:
-  Clear, Discover, You.
+- **Tab bar:** glass dock on iOS only (edge-to-edge on phones, capped at 560dp
+  and centred on tablet windows), solid ink surface on Android; 64dp bar,
+  40×3 active indicator, 52dp min target. Three tabs: Clear, Discover, You.
 - **Stat card:** the number is the hero, the label is small and quiet, the trend
   is a sentence — not a stock icon tile grid. One accent data color per chart.
 - **Charts:** drawn in Flutter `CustomPainter`, one hue per series, no 3D, no
@@ -148,7 +148,32 @@ Every async surface has loading (skeleton or explicit spinner), empty, error
 with retry, and offline states. Empty is never disguised as data. The swipe
 stack distinguishes: truly clean library, no services connected, sync in
 progress and failed sync. The free-tier counter never lets a 301st decision
-through silently; it presents the gate and keeps the card.
+through silently; it presents the gate and keeps the card. The empty artist
+atlas withholds the "you" marker, so the empty-state sentence owns the canvas
+until artist nodes exist.
+
+## iPad and large-screen adaptation
+
+ReMusic is the same product on phone and tablet; there is no separate tablet
+app and no phone layout merely stretched to fill the screen.
+
+- Breakpoints are window widths, not device models: below 800dp one column;
+  800dp and above two panes. The 800dp threshold also reflows iPad Split View
+  and Stage Manager windows back to the phone structure.
+- `ReMusicPageScaffold` keeps the backdrop full bleed while centring the page
+  content at a readable measure: 760dp for settings and connection, 640dp for
+  the paywall, 680dp for privacy, 1000dp for the logbook and 1100dp for the
+  Motion Lab.
+- Swipe moves the sleeve and the session counter/actions into two panes;
+  Discover puts taste and sliders beside the atlas and recommendations; You
+  puts the logbook summary beside its doors; Onboarding puts the story beside
+  the steps and CTA; Connect puts Spotify and Apple Music side by side.
+- iPad declares all four multitasking orientations. Safe areas are honoured at
+  every size. Every page is laid out at 320, 507, 744, 834, 1024, 1194 and 1366
+  logical widths, including both iPad orientations, with an additional 1.3×
+  text pass.
+- The floating tab dock remains the brand's dock, capped at 560dp and centred
+  on tablet windows, above the bottom safe area.
 
 ## Accessibility
 

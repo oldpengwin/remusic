@@ -2,7 +2,7 @@
 
 **Clean out the songs you forgot you had. Rediscover what you actually love.**
 
-ReMusic is a Tinder-style music library cleaner for iOS and Android. Connect your Spotify or Apple Music, swipe through forgotten tracks, and clear out years of musical clutter — one decision at a time.
+ReMusic is a Tinder-style music library cleaner for iPhone, iPad and Android. Connect your Spotify or Apple Music, swipe through forgotten tracks, and clear out years of musical clutter — one decision at a time.
 
 ---
 
@@ -43,14 +43,14 @@ Ads appear only during the ear bath cleanser as an option to skip the wait. They
 
 ## Platforms
 
-- iOS 15.0+ (full Apple Music library sync requires iOS 16.0+)
+- iOS and iPadOS 15.0+ (full Apple Music library sync requires iOS 16.0+)
 - Android 5.0+ (API 21+)
 
 ---
 
 ## Built with
 
-Flutter · Riverpod · SQLite · Spotify Web API · Apple MusicKit · Last.fm · AcousticBrainz · AdMob · StoreKit 2 · GitHub Actions
+Flutter · Riverpod · SQLite · Spotify Web API · Apple MusicKit · Last.fm · AcousticBrainz · AdMob · StoreKit 2 · App Store Connect
 
 ---
 
