@@ -86,6 +86,8 @@
 	<string>Your data will be used to deliver personalised ads during palette cleansers.</string>
 	<key>NSAppleMusicUsageDescription</key>
 	<string>ReMusic needs access to your Apple Music library to show you songs to keep or delete.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>ReMusic does not record audio. The microphone permission is used only by the audio playback layer to detect interruptions while playing song previews and the ear-bath sound.</string>
 	<key>GADApplicationIdentifier</key>
 	<string>ca-app-pub-4883312215486515~3747517391</string>
 	<key>SKAdNetworkItems</key>
