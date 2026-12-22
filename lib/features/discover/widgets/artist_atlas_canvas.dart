@@ -259,7 +259,11 @@ class _AtlasPainter extends CustomPainter {
       );
     }
 
-    // 4. User dot with pulse glow
+    // 4. User dot with pulse glow. With no artist nodes yet, the empty-state
+    // copy occupies the canvas centre; drawing the user dot there would sit on
+    // top of the sentence.
+    if (layout.nodes.isEmpty) return;
+
     final glow_radius = AppDimensions.atlas_you_size / 2 + 4 + pulse_value * 5;
     final glow_paint  = Paint()
       ..style      = PaintingStyle.fill
