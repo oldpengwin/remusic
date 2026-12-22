@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:remusic/core/theme/app_theme.dart';
+import 'package:remusic/shared/widgets/tab_bar_widget.dart';
 import 'package:remusic/data/local/database_helper.dart';
 import 'package:remusic/data/models/decision_model.dart';
 import 'package:remusic/data/models/rec_song_model.dart';
@@ -10,6 +11,8 @@ import 'package:remusic/data/models/song_model.dart';
 import 'package:remusic/data/models/taste_vector_model.dart';
 import 'package:remusic/features/cleanser/cleanser_screen.dart';
 import 'package:remusic/features/cleanser/cleanser_view_model.dart';
+import 'package:remusic/features/discover/widgets/artist_atlas_canvas.dart';
+import 'package:remusic/features/discover/widgets/taste_profile_card.dart';
 import 'package:remusic/features/connect/connect_screen.dart';
 import 'package:remusic/features/connect/connect_view_model.dart';
 import 'package:remusic/features/discover/discover_screen.dart';
@@ -26,6 +29,8 @@ import 'package:remusic/features/stats/stats_screen.dart';
 import 'package:remusic/features/stats/stats_view_model.dart';
 import 'package:remusic/features/swipe/swipe_screen.dart';
 import 'package:remusic/features/swipe/swipe_view_model.dart';
+import 'package:remusic/features/swipe/widgets/decision_counter.dart';
+import 'package:remusic/features/swipe/widgets/song_card.dart';
 import 'package:remusic/features/you/you_screen.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -148,21 +153,112 @@ class _FakeCleanser extends CleanserViewModel {
   void reset() {}
 }
 
+final _ipadScreenCases =
+    <({String name, Widget screen, List<Override> Function() overrides})>[
+  (
+    name: 'onboarding',
+    screen: const OnboardingScreen(),
+    overrides: () => [
+      onboarding_view_model_provider.overrideWith(_FakeOnboarding.new),
+    ],
+  ),
+  (
+    name: 'connect',
+    screen: const ConnectScreen(),
+    overrides: () => [
+      connect_view_model_provider.overrideWith(_FakeConnect.new),
+    ],
+  ),
+  (
+    name: 'swipe',
+    screen: const SwipeScreen(),
+    overrides: () => [
+      swipe_view_model_provider.overrideWith(_FakeSwipe.new),
+    ],
+  ),
+  (
+    name: 'discover',
+    screen: const DiscoverScreen(),
+    overrides: () => [
+      discover_view_model_provider.overrideWith(_FakeDiscover.new),
+    ],
+  ),
+  (
+    name: 'you',
+    screen: const YouScreen(),
+    overrides: () => [
+      stats_view_model_provider.overrideWith(_FakeStats.new),
+    ],
+  ),
+  (
+    name: 'stats',
+    screen: const StatsScreen(),
+    overrides: () => [
+      stats_view_model_provider.overrideWith(_FakeStats.new),
+    ],
+  ),
+  (
+    name: 'settings',
+    screen: const SettingsScreen(),
+    overrides: () => [
+      settings_view_model_provider.overrideWith(_FakeSettings.new),
+    ],
+  ),
+  (
+    name: 'payment',
+    screen: const PaymentScreen(),
+    overrides: () => [
+      payment_view_model_provider.overrideWith(_FakePayment.new),
+    ],
+  ),
+  (
+    name: 'cleanser',
+    screen: const CleanserScreen(),
+    overrides: () => [
+      cleanser_view_model_provider.overrideWith(_FakeCleanser.new),
+      swipe_view_model_provider.overrideWith(_FakeSwipe.new),
+    ],
+  ),
+  (
+    name: 'motion lab',
+    screen: const MotionLabScreen(),
+    overrides: () => const [],
+  ),
+  (
+    name: 'privacy',
+    screen: const PrivacyScreen(),
+    overrides: () => const [],
+  ),
+];
+
 Future<void> _pump(
   WidgetTester tester,
   Widget screen,
-  List<Override> overrides,
-) async {
-  tester.view.physicalSize = const Size(390, 844);
+  List<Override> overrides, {
+  Size size = const Size(390, 844),
+  bool safeArea = false,
+  double textScale = 1,
+}) async {
+  tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
+  if (safeArea) {
+    tester.view.padding = const FakeViewPadding(top: 24, bottom: 20);
+    addTearDown(tester.view.resetPadding);
+  }
 
   await tester.pumpWidget(
     ProviderScope(
       overrides: overrides,
       child: MaterialApp(
         theme: build_dark_theme(),
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(
+            textScaler: TextScaler.linear(textScale),
+          ),
+          child: child!,
+        ),
         home: screen,
       ),
     ),
@@ -188,6 +284,9 @@ void main() {
     final mono = FontLoader('Monomakh')
       ..addFont(rootBundle.load('assets/fonts/monomakh_regular.ttf'));
     await mono.load();
+    final materialIcons = FontLoader('MaterialIcons')
+      ..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'));
+    await materialIcons.load();
   });
 
   testWidgets('onboarding renders at phone size with no exceptions', (tester) async {
@@ -308,4 +407,182 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  for (final size in const [
+    Size(320, 1024),
+    Size(507, 1024),
+    Size(744, 1133),
+    Size(834, 1194),
+    Size(1024, 1366),
+    Size(1366, 1024),
+    Size(1194, 834),
+  ]) {
+    testWidgets(
+      'every screen fits a tablet at ${size.width.toInt()}x${size.height.toInt()}',
+      (tester) async {
+        for (final screenCase in _ipadScreenCases) {
+          await _pump(
+            tester,
+            screenCase.screen,
+            screenCase.overrides(),
+            size: size,
+            safeArea: true,
+          );
+          expect(
+            tester.takeException(),
+            isNull,
+            reason: '${screenCase.name} overflowed at $size',
+          );
+          await tester.pumpWidget(const SizedBox.shrink());
+        }
+      },
+    );
+  }
+
+  testWidgets('every screen fits a tablet with larger text', (tester) async {
+    for (final screenCase in _ipadScreenCases) {
+      await _pump(
+        tester,
+        screenCase.screen,
+        screenCase.overrides(),
+        size: const Size(834, 1194),
+        safeArea: true,
+        textScale: 1.3,
+      );
+      expect(
+        tester.takeException(),
+        isNull,
+        reason: '${screenCase.name} overflowed with 1.3x text',
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
+  });
+
+  testWidgets('the tablet tab dock is capped and centred', (tester) async {
+    tester.view.physicalSize = const Size(1194, 834);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: build_dark_theme(),
+        home: Scaffold(
+          body: Align(
+            alignment: Alignment.bottomCenter,
+            child: RemusicTabBar(
+              active_tab: AppTab.clear,
+              on_tab_change: (_) {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 180));
+
+    final dock = find.descendant(
+      of: find.byType(RemusicTabBar),
+      matching: find.byType(ClipRRect),
+    );
+    expect(tester.getSize(dock).width, lessThanOrEqualTo(kTabBarMaxWidth));
+    expect(tester.getCenter(dock).dx, closeTo(597, 0.5));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('discover becomes two panes on a tablet', (tester) async {
+    await _pump(
+      tester,
+      const DiscoverScreen(),
+      [discover_view_model_provider.overrideWith(_FakeDiscover.new)],
+      size: const Size(834, 1194),
+      safeArea: true,
+    );
+    final taste = tester.getRect(find.byType(TasteProfileCard));
+    final atlas = tester.getRect(find.byType(ArtistAtlasCanvas));
+    expect(atlas.left, greaterThan(taste.right));
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('discover stacks again in a narrow iPad window', (tester) async {
+    await _pump(
+      tester,
+      const DiscoverScreen(),
+      [discover_view_model_provider.overrideWith(_FakeDiscover.new)],
+      size: const Size(507, 1024),
+      safeArea: true,
+    );
+    final taste = tester.getRect(find.byType(TasteProfileCard));
+    final atlas = tester.getRect(find.byType(ArtistAtlasCanvas));
+    expect(atlas.top, greaterThan(taste.bottom));
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('onboarding moves its steps beside the story on a tablet',
+      (tester) async {
+    await _pump(
+      tester,
+      const OnboardingScreen(),
+      [onboarding_view_model_provider.overrideWith(_FakeOnboarding.new)],
+      size: const Size(834, 1194),
+      safeArea: true,
+    );
+    final story = tester.getRect(
+      find.text('Give your\nlibrary a\nsecond life.'),
+    );
+    final steps = tester.getRect(find.text('Connect once'));
+    expect(steps.left, greaterThan(story.right));
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('connect places the two subscription services side by side',
+      (tester) async {
+    await _pump(
+      tester,
+      const ConnectScreen(),
+      [connect_view_model_provider.overrideWith(_FakeConnect.new)],
+      size: const Size(834, 1194),
+      safeArea: true,
+    );
+    final spotify = tester.getRect(find.text('Spotify'));
+    final apple = tester.getRect(find.text('Apple Music'));
+    expect(apple.left, greaterThan(spotify.left));
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('swipe moves its session counter beside the sleeve on a tablet',
+      (tester) async {
+    await _pump(
+      tester,
+      const SwipeScreen(),
+      [swipe_view_model_provider.overrideWith(_FakeSwipe.new)],
+      size: const Size(834, 1194),
+      safeArea: true,
+    );
+    final sleeve = tester.getRect(find.byType(SongCard));
+    final counter = tester.getRect(find.byType(DecisionCounter));
+    expect(counter.left, greaterThan(sleeve.right));
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('you places its doors beside the logbook on a tablet',
+      (tester) async {
+    await _pump(
+      tester,
+      const YouScreen(),
+      [stats_view_model_provider.overrideWith(_FakeStats.new)],
+      size: const Size(834, 1194),
+      safeArea: true,
+    );
+    final summary = tester.getRect(find.text('Your logbook'));
+    final door = tester.getRect(find.text('Full logbook'));
+    expect(door.left, greaterThan(summary.right));
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
 }
