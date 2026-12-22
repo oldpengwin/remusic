@@ -151,12 +151,22 @@ jobs:
           set -euo pipefail
           IPA=$(ls build/ios/ipa/*.ipa | head -n 1)
           echo "uploading $IPA ($(wc -c < "$IPA") bytes)"
+          OUTPUT=$(mktemp)
+          set +e
           xcrun altool --upload-app \
             -f "$IPA" \
             -t ios \
             --apiKey "$ASC_KEY_ID" \
             --apiIssuer "$ASC_ISSUER_ID" \
-            --verbose
+            --verbose 2>&1 | tee "$OUTPUT"
+          ALTOOL_STATUS=${PIPESTATUS[0]}
+          set -e
+          # altool can exit 0 while its delivery service rejects the bundle.
+          # A green step must mean the build was accepted, not merely spawned.
+          if [ "$ALTOOL_STATUS" -ne 0 ] || grep -Eq 'Failed to upload package|STATE_ERROR\.VALIDATION_ERROR|Validation failed' "$OUTPUT"; then
+            echo "::error::altool did not accept the build; see the validation message above."
+            exit 1
+          fi
 
       - name: Install App Store Connect tooling
         if: ${{ inputs.dry_run == false }}
