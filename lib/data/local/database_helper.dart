@@ -76,7 +76,10 @@ class DatabaseHelper {
   }
 
   static Future<void> _on_open(Database db) async {
-    await db.execute('PRAGMA journal_mode=WAL;');
+    // Do not run `PRAGMA journal_mode=WAL` through execute(): it returns a
+    // result row, and sqflite_darwin reports that as
+    // `DatabaseException(Code=0 "not an error")` during open. The database is
+    // single-connection, so the default rollback journal is sufficient.
     await db.execute('PRAGMA foreign_keys=ON;');
   }
 
