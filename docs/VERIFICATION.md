@@ -8,7 +8,7 @@ Run on 21–23 December 2026 on the Windows build host.
 |---|---|---|
 | static analysis | `flutter analyze --no-fatal-infos` | **No issues found** |
 | unit + widget suite | `flutter test --reporter compact` | **80 passed** |
-| iOS simulator launch | `flutter test integration_test/app_smoke_test.dart -d <simulator>` | **required before archive; the launch crash was reproduced on the phone and must not recur** |
+| iOS simulator launch | `flutter build ios --simulator --debug`; `xcrun simctl launch`; assert the process stays alive | **required before archive; the launch crash was reproduced on the phone and must not recur** |
 | scene delegate | `flutter test test/config/ios_orientation_test.dart` | **uses the framework `FlutterSceneDelegate`; no custom scene class** |
 | tablet and split-view layouts | `flutter test test/widget/screens_smoke_test.dart` | **all pages at 320, 507, 744, 834, 1024, 1194 and 1366 logical px; 1.3× text; no overflow** |
 | iPad orientation declaration | `flutter test test/config/ios_orientation_test.dart` | **all four iPad multitasking orientations present** |

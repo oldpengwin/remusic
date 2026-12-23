@@ -88,7 +88,12 @@ jobs:
           echo "Using iOS simulator $UDID"
           xcrun simctl boot "$UDID" || true
           xcrun simctl bootstatus "$UDID" -b
-          flutter test integration_test/app_smoke_test.dart -d "$UDID"
+          flutter build ios --simulator --debug
+          xcrun simctl install "$UDID" build/ios/iphonesimulator/Runner.app
+          xcrun simctl launch --terminate-running-process "$UDID" com.remusic.music
+          sleep 8
+          xcrun simctl spawn "$UDID" launchctl list | grep -q "com.remusic.music"
+          echo "ReMusic launched and stayed running"
 
       - name: Put the App Store Connect API key where altool looks for it
         env:
