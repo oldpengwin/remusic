@@ -3,6 +3,20 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('the app does not declare the removed FlutterApplication principal class', () {
+    final plist = File('ios/Runner/Info.plist').readAsStringSync();
+    expect(
+      plist,
+      isNot(contains('<key>NSPrincipalClass</key>')),
+      reason: 'Flutter 3.41 has no FlutterApplication class; UIKit aborts at launch',
+    );
+    expect(
+      plist,
+      isNot(contains('<string>FlutterApplication</string>')),
+      reason: 'a stale UIApplication subclass name aborts in UIApplicationMain',
+    );
+  });
+
   test("the iOS scene uses Flutter's default scene delegate", () {
     final plist = File('ios/Runner/Info.plist').readAsStringSync();
     expect(plist, contains('<key>UISceneDelegateClassName</key>'));
