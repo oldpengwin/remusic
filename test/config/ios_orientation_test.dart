@@ -3,6 +3,13 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test("the iOS scene uses Flutter's default scene delegate", () {
+    final plist = File('ios/Runner/Info.plist').readAsStringSync();
+    expect(plist, contains('<key>UISceneDelegateClassName</key>'));
+    expect(plist, contains('<string>FlutterSceneDelegate</string>'));
+    expect(File('ios/Runner/SceneDelegate.swift').existsSync(), isFalse);
+  });
+
   test('the microphone purpose string explains the audio layer use', () {
     final plist = File('ios/Runner/Info.plist').readAsStringSync();
     expect(plist, contains('<key>NSMicrophoneUsageDescription</key>'));
