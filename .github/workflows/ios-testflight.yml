@@ -15,6 +15,20 @@
 name: iOS TestFlight
 
 on:
+  # Every app fix that reaches main ships automatically: the simulator launch
+  # gate rejects a build that dies at startup, then the upload, group
+  # assignment and beta-review submission run without a manual dispatch.
+  push:
+    branches:
+      - main
+    paths:
+      - 'lib/**'
+      - 'ios/**'
+      - 'assets/**'
+      - 'pubspec.yaml'
+      - 'pubspec.lock'
+      - 'tools/**'
+      - '.github/workflows/ios-testflight.yml'
   workflow_dispatch:
     inputs:
       dry_run:
@@ -217,7 +231,7 @@ jobs:
           ls -l build/ios/ipa
 
       - name: Upload to TestFlight
-        if: ${{ inputs.dry_run == false }}
+        if: ${{ github.event_name == 'push' || inputs.dry_run == false }}
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
@@ -243,12 +257,12 @@ jobs:
           fi
 
       - name: Install App Store Connect tooling
-        if: ${{ inputs.dry_run == false }}
+        if: ${{ github.event_name == 'push' || inputs.dry_run == false }}
         run: |
           python3 -c "import cryptography" 2>/dev/null || python3 -m pip install --user cryptography
 
       - name: Assign build to internal and external testers and write What to Test
-        if: ${{ inputs.dry_run == false }}
+        if: ${{ github.event_name == 'push' || inputs.dry_run == false }}
         env:
           BUILD_NUMBER: ${{ github.run_id }}
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
@@ -273,7 +287,7 @@ jobs:
             --what "ReMusic: clean your playlists. Swipe through your saved library, keep what still sounds like you, and use the ear bath to reset every ten decisions."
 
       - name: Submit the build for TestFlight beta review
-        if: ${{ inputs.dry_run == false }}
+        if: ${{ github.event_name == 'push' || inputs.dry_run == false }}
         env:
           BUILD_NUMBER: ${{ github.run_id }}
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
