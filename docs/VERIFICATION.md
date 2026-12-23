@@ -7,7 +7,7 @@ Run on 21–23 December 2026 on the Windows build host.
 | check | command | result |
 |---|---|---|
 | static analysis | `flutter analyze --no-fatal-infos` | **No issues found** |
-| unit + widget suite | `flutter test --reporter compact` | **80 passed** |
+| unit + widget suite | `flutter test --reporter compact` | **81 passed** |
 | iOS simulator launch | `flutter build ios --simulator --debug`; `xcrun simctl launch`; assert the process stays alive | **required before archive; the launch crash was reproduced on the phone and must not recur** |
 | scene delegate | `flutter test test/config/ios_orientation_test.dart` | **uses the framework `FlutterSceneDelegate`; no custom scene class** |
 | tablet and split-view layouts | `flutter test test/widget/screens_smoke_test.dart` | **all pages at 320, 507, 744, 834, 1024, 1194 and 1366 logical px; 1.3× text; no overflow** |
@@ -61,11 +61,15 @@ What the suite covers:
   on 23 December, which makes the public link
   `https://testflight.apple.com/join/EgeGG3sj` the working install path.
 - Build `51150562695` reached the phone and crashed at launch in UIKit's
-  `_UIApplicationMainPreparations`. The UIScene manifest named an empty custom
-  `SceneDelegate`; the framework's `FlutterSceneDelegate` is the supported
-  delegate. The custom class was removed, the manifest points at
-  `FlutterSceneDelegate`, and the simulator launch test now runs before every
-  archive.
+  `_UIApplicationMainPreparations`. The simulator reproduced the abort and
+  logged its cause: `Unable to instantiate the UIApplication subclass instance.
+  No class named FlutterApplication is loaded.` `Info.plist` still named the
+  removed `FlutterApplication` as `NSPrincipalClass`. That key is gone, so
+  UIApplication is used; the UIScene manifest points at the framework
+  `FlutterSceneDelegate`. The simulator launch gate runs before every archive
+  and now blocks the upload when the app does not stay alive.
+- The workflow builds, gates and uploads automatically on every push to `main`
+  that touches app code, so subsequent fixes do not wait for a manual dispatch.
 - Codemagic is no longer part of the release path; its automatic triggers are
   disabled.
 
