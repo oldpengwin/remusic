@@ -105,9 +105,31 @@ jobs:
           flutter build ios --simulator --debug
           xcrun simctl install "$UDID" build/ios/iphonesimulator/Runner.app
           xcrun simctl launch --terminate-running-process "$UDID" com.remusic.music
-          sleep 8
-          xcrun simctl spawn "$UDID" launchctl list | grep -q "com.remusic.music"
-          echo "ReMusic launched and stayed running"
+          sleep 10
+          if xcrun simctl spawn "$UDID" launchctl list | grep -q "com.remusic.music"; then
+            echo "ReMusic launched and stayed running"
+          else
+            echo "::error::ReMusic is not running 10 seconds after launch; collecting simulator evidence"
+            mkdir -p build/ios/diagnostics/crashes
+            xcrun simctl spawn "$UDID" launchctl list > build/ios/diagnostics/launchctl.txt 2>&1 || true
+            xcrun simctl spawn "$UDID" ps -ax > build/ios/diagnostics/ps.txt 2>&1 || true
+            xcrun simctl spawn "$UDID" log show --last 3m --style compact \
+              --predicate 'process == "Runner"' > build/ios/diagnostics/runner-simulator.log 2>&1 || true
+            find "$HOME/Library/Logs/DiagnosticReports" -type f -name 'Runner*' -mmin -15 \
+              -exec cp {} build/ios/diagnostics/crashes/ \; 2>/dev/null || true
+            find "$HOME/Library/Developer/CoreSimulator/Devices/$UDID/data/Library/Logs/CrashReporter" \
+              -type f -name 'Runner*' -mmin -15 -exec cp {} build/ios/diagnostics/crashes/ \; 2>/dev/null || true
+            echo "=== simulator apps ==="
+            grep -i 'UIKitApplication' build/ios/diagnostics/launchctl.txt || true
+            echo "=== runner processes ==="
+            grep -i 'Runner' build/ios/diagnostics/ps.txt || true
+            echo "=== last simulator log lines ==="
+            tail -200 build/ios/diagnostics/runner-simulator.log || true
+            for f in build/ios/diagnostics/crashes/*; do
+              if [ -e "$f" ]; then echo "=== $f"; head -240 "$f"; fi
+            done
+            exit 1
+          fi
 
       - name: Put the App Store Connect API key where altool looks for it
         env:
@@ -310,4 +332,5 @@ jobs:
             build/ios/**/*.log
             build/ios/**/*.plist
             build/ios/**/*.xcarchive/Info.plist
+            build/ios/diagnostics/**
           if-no-files-found: ignore
