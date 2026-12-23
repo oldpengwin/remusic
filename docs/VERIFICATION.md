@@ -1,13 +1,15 @@
 # Verification record
 
-Run on 21–22 December 2026 on the Windows build host.
+Run on 21–23 December 2026 on the Windows build host.
 
 ## Local checks
 
 | check | command | result |
 |---|---|---|
 | static analysis | `flutter analyze --no-fatal-infos` | **No issues found** |
-| unit + widget suite | `flutter test --reporter compact` | **78 passed** |
+| unit + widget suite | `flutter test --reporter compact` | **80 passed** |
+| iOS simulator launch | `flutter test integration_test/app_smoke_test.dart -d <simulator>` | **required before archive; the launch crash was reproduced on the phone and must not recur** |
+| scene delegate | `flutter test test/config/ios_orientation_test.dart` | **uses the framework `FlutterSceneDelegate`; no custom scene class** |
 | tablet and split-view layouts | `flutter test test/widget/screens_smoke_test.dart` | **all pages at 320, 507, 744, 834, 1024, 1194 and 1366 logical px; 1.3× text; no overflow** |
 | iPad orientation declaration | `flutter test test/config/ios_orientation_test.dart` | **all four iPad multitasking orientations present** |
 | Swift syntax — app delegate | `swiftc -parse ios/Runner/AppDelegate.swift` | **exit 0** |
@@ -54,7 +56,16 @@ What the suite covers:
   messages as failures. The iPad orientation list now includes all four
   orientations. A new macOS build is required to upload the corrected IPA.
 - Tester `ayaz10@icloud.com` is in both the internal and external TestFlight
-  groups. No invitation has been sent because no installable build exists yet.
+  groups. The internal invite API always returned 201 but never sent an email
+  (Apple's new-account TestFlight fault). The external beta review was approved
+  on 23 December, which makes the public link
+  `https://testflight.apple.com/join/EgeGG3sj` the working install path.
+- Build `51150562695` reached the phone and crashed at launch in UIKit's
+  `_UIApplicationMainPreparations`. The UIScene manifest named an empty custom
+  `SceneDelegate`; the framework's `FlutterSceneDelegate` is the supported
+  delegate. The custom class was removed, the manifest points at
+  `FlutterSceneDelegate`, and the simulator launch test now runs before every
+  archive.
 - Codemagic is no longer part of the release path; its automatic triggers are
   disabled.
 

@@ -38,7 +38,7 @@ concurrency:
 
 jobs:
   testflight:
-    runs-on: macos-15-intel
+    runs-on: macos-15
     timeout-minutes: 90
     env:
       BUNDLE_ID: com.remusic.music
