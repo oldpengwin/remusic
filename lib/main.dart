@@ -32,6 +32,10 @@ Future<void> _start() async {
     return;
   }
 
+  // The simulator launch gate looks for this marker: a running process that
+  // only shows the retry screen must not be treated as a healthy launch.
+  debugPrint('[startup] library ready');
+
   var startInDark = true;
   await _boot('theme preference', () async {
     final stored = await DatabaseHelper.read_state(AppStateKeys.dark_mode);
