@@ -30,3 +30,7 @@ ios/Flutter/flutter_export_environment.sh
  
 # OS 
 .DS_Store
+
+# Local diagnostics and Python caches
+*.ips
+__pycache__/
