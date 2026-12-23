@@ -26,6 +26,7 @@ class AdService {
 
   Future<void> init({required bool is_premium}) async {
     _is_premium = is_premium;
+    await MobileAds.instance.initialize();
     if (_is_premium) return;
     await _load_interstitial();
   }

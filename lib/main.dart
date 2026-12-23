@@ -32,6 +32,24 @@ Future<void> _start() async {
     return;
   }
 
+  var startInDark = true;
+  await _boot('theme preference', () async {
+    final stored = await DatabaseHelper.read_state(AppStateKeys.dark_mode);
+    if (stored != null) startInDark = stored == 'true';
+  });
+
+  // Paint the first frame before the optional SDKs warm up. Ads, StoreKit,
+  // notifications and the audio session must never hold the launch screen;
+  // each one reports its own failure through _boot.
+  runApp(
+    ProviderScope(
+      overrides: [
+        dark_mode_provider.overrideWith((ref) => startInDark),
+      ],
+      child: const RemusicApp(),
+    ),
+  );
+
   await _boot('audio session', () async {
     final session = await AudioSession.instance;
     await session.configure(const AudioSessionConfiguration(
@@ -56,21 +74,6 @@ Future<void> _start() async {
   await _boot('ads', () => AdService.instance.init(
         is_premium: IapService.instance.is_premium,
       ));
-
-  var startInDark = true;
-  await _boot('theme preference', () async {
-    final stored = await DatabaseHelper.read_state(AppStateKeys.dark_mode);
-    if (stored != null) startInDark = stored == 'true';
-  });
-
-  runApp(
-    ProviderScope(
-      overrides: [
-        dark_mode_provider.overrideWith((ref) => startInDark),
-      ],
-      child: const RemusicApp(),
-    ),
-  );
 }
 
 void main() async {
