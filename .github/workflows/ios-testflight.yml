@@ -105,16 +105,17 @@ jobs:
           flutter build ios --simulator --debug
           xcrun simctl install "$UDID" build/ios/iphonesimulator/Runner.app
           mkdir -p build/ios/diagnostics
-          xcrun simctl launch --terminate-running-process --console-pty "$UDID" com.remusic.music \
-            > build/ios/diagnostics/launch-console.log 2>&1 &
-          LAUNCH_PID=$!
+          xcrun simctl launch --terminate-running-process "$UDID" com.remusic.music
           sleep 12
-          if xcrun simctl spawn "$UDID" launchctl list | grep -q "com.remusic.music"; then
+          # Redirect first: under `set -o pipefail`, `launchctl list | grep -q`
+          # fails with SIGPIPE after the first match and reports a healthy app
+          # as dead.
+          xcrun simctl spawn "$UDID" launchctl list > build/ios/diagnostics/launchctl.txt 2>&1 || true
+          if grep -q "com.remusic.music" build/ios/diagnostics/launchctl.txt; then
             echo "ReMusic launched and stayed running"
           else
             echo "::error::ReMusic is not running 12 seconds after launch; collecting simulator evidence"
             mkdir -p build/ios/diagnostics/crashes
-            xcrun simctl spawn "$UDID" launchctl list > build/ios/diagnostics/launchctl.txt 2>&1 || true
             xcrun simctl spawn "$UDID" ps -ax > build/ios/diagnostics/ps.txt 2>&1 || true
             xcrun simctl spawn "$UDID" log show --last 3m --style compact \
               --predicate 'process == "Runner"' > build/ios/diagnostics/runner-simulator.log 2>&1 || true
@@ -128,38 +129,24 @@ jobs:
             grep -i 'Runner' build/ios/diagnostics/ps.txt || true
             echo "=== last simulator log lines ==="
             tail -200 build/ios/diagnostics/runner-simulator.log || true
-            echo "=== launch console ==="
-            tail -200 build/ios/diagnostics/launch-console.log || true
             for f in build/ios/diagnostics/crashes/*; do
               if [ -e "$f" ]; then echo "=== $f"; head -240 "$f"; fi
             done
-            kill "$LAUNCH_PID" 2>/dev/null || true
             exit 1
           fi
-          xcrun simctl spawn "$UDID" log show --last 1m --style compact \
+          xcrun simctl spawn "$UDID" log show --last 2m --style compact \
             --predicate 'process == "Runner"' > build/ios/diagnostics/runner-simulator.log 2>&1 || true
-          if grep -q '\[startup\] database failed' \
-              build/ios/diagnostics/launch-console.log \
-              build/ios/diagnostics/runner-simulator.log; then
+          if grep -q '\[startup\] database failed' build/ios/diagnostics/runner-simulator.log; then
             echo "::error::ReMusic opened but the library failed to initialise"
-            grep -A 40 '\[startup\] database failed' \
-              build/ios/diagnostics/launch-console.log \
-              build/ios/diagnostics/runner-simulator.log || true
-            tail -200 build/ios/diagnostics/launch-console.log || true
-            kill "$LAUNCH_PID" 2>/dev/null || true
+            grep -A 40 '\[startup\] database failed' build/ios/diagnostics/runner-simulator.log || true
             exit 1
           fi
-          if ! grep -q '\[startup\] library ready' \
-              build/ios/diagnostics/launch-console.log \
-              build/ios/diagnostics/runner-simulator.log; then
+          if ! grep -q '\[startup\] library ready' build/ios/diagnostics/runner-simulator.log; then
             echo "::error::ReMusic did not report a ready library"
-            tail -200 build/ios/diagnostics/launch-console.log || true
             tail -200 build/ios/diagnostics/runner-simulator.log || true
-            kill "$LAUNCH_PID" 2>/dev/null || true
             exit 1
           fi
           echo "ReMusic launched, stayed running and opened its library"
-          kill "$LAUNCH_PID" 2>/dev/null || true
 
       - name: Put the App Store Connect API key where altool looks for it
         env:
