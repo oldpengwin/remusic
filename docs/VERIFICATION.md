@@ -70,6 +70,12 @@ What the suite covers:
   and now blocks the upload when the app does not stay alive.
 - The workflow builds, gates and uploads automatically on every push to `main`
   that touches app code, so subsequent fixes do not wait for a manual dispatch.
+- Build `51445874227` is the first fixed build. The workflow's simulator gate
+  printed `ReMusic launched and stayed running` after a 10-second hold (PID
+  21076), then built, signed and uploaded the IPA. App Store Connect reports the
+  build `VALID`, assigned to both TestFlight groups, with beta review `APPROVED`;
+  the build detail has `IN_BETA_TESTING` for internal and external testers and
+  `autoNotifyEnabled` true. The tester is `INSTALLED` in both groups.
 - Codemagic is no longer part of the release path; its automatic triggers are
   disabled.
 
