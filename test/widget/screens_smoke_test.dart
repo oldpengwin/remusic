@@ -15,8 +15,6 @@ import 'package:remusic/features/discover/widgets/artist_atlas_canvas.dart';
 import 'package:remusic/features/discover/widgets/taste_profile_card.dart';
 import 'package:remusic/features/connect/connect_screen.dart';
 import 'package:remusic/features/connect/connect_view_model.dart';
-import 'package:remusic/features/library/library_screen.dart';
-import 'package:remusic/features/library/library_view_model.dart';
 import 'package:remusic/features/discover/discover_screen.dart';
 import 'package:remusic/features/discover/discover_view_model.dart';
 import 'package:remusic/features/onboarding/onboarding_screen.dart';
@@ -69,21 +67,6 @@ class _FakeOnboarding extends OnboardingViewModel {
 class _FakeConnect extends ConnectViewModel {
   @override
   ConnectState build() => const ConnectState(spotify_connected: true);
-}
-
-class _FakeLibrary extends LibraryViewModel {
-  @override
-  Future<LibraryState> build() async => LibraryState(
-        available: 5,
-        total: 6,
-        never_played: 2,
-        deleted: 1,
-        storage_saved_mb: 12.4,
-        has_source: true,
-        years: const [(year: 2026, count: 5), (year: 2025, count: 1)],
-        today: [_song(), _song(), _song(), _song()],
-        recently_added: [_song(), _song()],
-      );
 }
 
 class _FakeSwipe extends SwipeViewModel {
@@ -171,13 +154,6 @@ class _FakeCleanser extends CleanserViewModel {
 
 final _ipadScreenCases =
     <({String name, Widget screen, List<Override> Function() overrides})>[
-    (
-      name: 'library',
-      screen: const LibraryScreen(),
-      overrides: () => [
-        library_view_model_provider.overrideWith(_FakeLibrary.new),
-      ],
-    ),
   (
     name: 'onboarding',
     screen: const OnboardingScreen(),
@@ -333,30 +309,12 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('library home shows the today stack, years and recent albums',
-      (tester) async {
-    await _pump(tester, const LibraryScreen(), [
-      library_view_model_provider.overrideWith(_FakeLibrary.new),
-    ]);
-    expect(find.text('Library'), findsOneWidget);
-    expect(find.text('Today'), findsOneWidget);
-    expect(find.text('Years'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-
-    await tester.drag(find.byType(ListView).first, const Offset(0, -900));
-    await tester.pump(const Duration(milliseconds: 180));
-    expect(find.text('Recently added'), findsOneWidget);
-    expect(find.text('In library'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-    await tester.pumpWidget(const SizedBox.shrink());
-  });
-
   testWidgets('connect renders services and the continue action', (tester) async {
     await _pump(tester, const ConnectScreen(), [
       connect_view_model_provider.overrideWith(_FakeConnect.new),
     ]);
     expect(find.text('Bring your library in'), findsOneWidget);
-    expect(find.text('Open my library'), findsOneWidget);
+    expect(find.text('Continue to Clear'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
@@ -529,7 +487,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('the four-tab dock fits a small phone at larger text', (tester) async {
+  testWidgets('the three-tab dock fits a small phone at larger text', (tester) async {
     tester.view.physicalSize = const Size(320, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -548,7 +506,7 @@ void main() {
           body: Align(
             alignment: Alignment.bottomCenter,
             child: RemusicTabBar(
-              active_tab: AppTab.library,
+              active_tab: AppTab.clear,
               on_tab_change: (_) {},
             ),
           ),
@@ -556,7 +514,6 @@ void main() {
       ),
     );
     await tester.pump(const Duration(milliseconds: 180));
-    expect(find.text('Library'), findsOneWidget);
     expect(find.text('Clear'), findsOneWidget);
     expect(find.text('Discover'), findsOneWidget);
     expect(find.text('You'), findsOneWidget);

@@ -4,7 +4,6 @@ import 'package:go_router/go_router.dart';
 import '../../features/cleanser/cleanser_screen.dart';
 import '../../features/connect/connect_screen.dart';
 import '../../features/discover/discover_screen.dart';
-import '../../features/library/library_screen.dart';
 import '../../features/onboarding/onboarding_screen.dart';
 import '../../features/payment/payment_screen.dart';
 import '../../features/privacy/privacy_screen.dart';
@@ -18,7 +17,6 @@ class AppRoutes {
   static const String onboarding = '/';
   static const String connect = '/connect';
   static const String shell = '/app';
-  static const String library = '/app/library';
   static const String swipe = '/app/swipe';
   static const String discover = '/app/discover';
   static const String you = '/app/you';
@@ -49,11 +47,6 @@ final app_router = GoRouter(
     ShellRoute(
       builder: (context, state, child) => MainShell(child: child),
       routes: [
-        GoRoute(
-          path: AppRoutes.library,
-          pageBuilder: (context, state) =>
-              _no_transition_page(const LibraryScreen(), state),
-        ),
         GoRoute(
           path: AppRoutes.swipe,
           pageBuilder: (context, state) =>

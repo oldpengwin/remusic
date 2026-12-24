@@ -25,7 +25,7 @@ class OnboardingScreen extends ConsumerWidget {
     ref.listen(onboarding_view_model_provider, (_, next) {
       next.whenData((state) {
         if (state.should_skip) {
-          context.go(AppRoutes.library);
+          context.go(AppRoutes.swipe);
         }
       });
     });
@@ -291,6 +291,8 @@ class _Hero extends StatelessWidget {
               size: orbit,
               color: AppColors.accent(context),
               initialActive: true,
+              loop: true,
+              duration: const Duration(seconds: 18),
               interactive: false,
             ),
           ),

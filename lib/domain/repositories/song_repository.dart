@@ -209,14 +209,7 @@ class SongRepository {
   Future<int>    count_available()=> _song_dao.count_available();
   Future<int>    count_deleted()  => _song_dao.count_deleted();
   Future<int>    count_protected()=> _song_dao.count_protected();
-  Future<int>    count_never_played() => _song_dao.count_never_played();
   Future<double> storage_saved()  => _song_dao.sum_deleted_storage_mb();
-  Future<List<({int year, int count})>> year_counts() =>
-      _song_dao.fetch_year_counts();
-  Future<List<SongModel>> recently_added({int limit = 8}) =>
-      _song_dao.fetch_recently_added(limit: limit);
-  Future<List<SongModel>> stack_preview({int limit = 3}) =>
-      _song_dao.fetch_stack_preview(limit: limit);
 
   // ── Connection status ─────────────────────────────────────────────────────
 

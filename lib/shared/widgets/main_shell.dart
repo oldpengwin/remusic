@@ -21,7 +21,7 @@ class MainShell extends ConsumerStatefulWidget {
 
 class _MainShellState extends ConsumerState<MainShell>
     with WidgetsBindingObserver {
-  AppTab _active_tab = AppTab.library;
+  AppTab _active_tab = AppTab.clear;
 
   @override
   void initState() {
@@ -54,8 +54,6 @@ class _MainShellState extends ConsumerState<MainShell>
     if (tab == _active_tab) return;
     setState(() => _active_tab = tab);
     switch (tab) {
-      case AppTab.library:
-        context.go(AppRoutes.library);
       case AppTab.clear:
         context.go(AppRoutes.swipe);
       case AppTab.discover:
@@ -66,11 +64,10 @@ class _MainShellState extends ConsumerState<MainShell>
   }
 
   AppTab _tab_from_route(String location) {
-    if (location.startsWith(AppRoutes.library)) return AppTab.library;
     if (location.startsWith(AppRoutes.swipe)) return AppTab.clear;
     if (location.startsWith(AppRoutes.discover)) return AppTab.discover;
     if (location.startsWith(AppRoutes.you)) return AppTab.you;
-    return AppTab.library;
+    return AppTab.clear;
   }
 
   @override

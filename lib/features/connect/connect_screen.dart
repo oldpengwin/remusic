@@ -18,7 +18,7 @@ import 'widgets/service_button.dart';
 
 class ConnectScreen extends ConsumerStatefulWidget {
   /// True when this screen was opened from onboarding. A completed first sync
-  /// then opens the Library directly instead of asking for another tap.
+  /// then opens Clear directly instead of asking for another tap.
   final bool autoStart;
 
   const ConnectScreen({super.key, this.autoStart = false});
@@ -47,7 +47,7 @@ class _ConnectScreenState extends ConsumerState<ConnectScreen> {
           (prev?.syncing ?? false) &&
           !next.syncing &&
           next.can_continue) {
-        context.go(AppRoutes.library);
+        context.go(AppRoutes.swipe);
       }
     });
 
@@ -194,6 +194,8 @@ class _ConnectScreenState extends ConsumerState<ConnectScreen> {
                               size: 38,
                               color: accent,
                               initialActive: true,
+                              loop: true,
+                              duration: const Duration(seconds: 12),
                               interactive: false,
                             ),
                             const SizedBox(width: AppSpacing.sm),
@@ -286,14 +288,14 @@ class _ConnectScreenState extends ConsumerState<ConnectScreen> {
                         label: state.syncing && state.cached_songs == 0
                             ? 'Syncing your library…'
                             : state.cached_songs > 0
-                                ? 'Open my library (${state.cached_songs})'
+                                ? 'Continue to Clear (${state.cached_songs})'
                                 : canContinue
-                                    ? 'Open my library'
+                                    ? 'Continue to Clear'
                                     : 'Connect a service to continue',
                         loading: state.syncing && state.cached_songs == 0,
                         disabled: !canContinue,
                         onTap: canContinue
-                            ? () => context.go(AppRoutes.library)
+                            ? () => context.go(AppRoutes.swipe)
                             : null,
                       ),
                       if (state.sync_failed && state.cached_songs > 0)

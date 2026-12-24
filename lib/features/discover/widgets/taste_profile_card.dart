@@ -42,6 +42,8 @@ class TasteProfileCard extends StatelessWidget {
                 size: 28,
                 color: AppColors.accent(context),
                 initialActive: true,
+                loop: true,
+                duration: const Duration(seconds: 12),
                 interactive: false,
               ),
               const SizedBox(width: AppSpacing.sm),

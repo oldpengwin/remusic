@@ -93,55 +93,6 @@ void main() {
     await DatabaseHelper.clear_all();
   });
 
-  test('library overview queries years, recent rows and the preview', () async {
-    await DatabaseHelper.clear_all();
-    SongModel song(
-      String id, {
-      required int? addedAt,
-      required int days,
-    }) =>
-        SongModel(
-          spotify_id: id,
-          title: id,
-          artist: 'Artist',
-          added_at_ts: addedAt,
-          days_saved: days,
-          play_count: 0,
-          size_mb: 3,
-        );
-
-    await SongDao().upsert_all([
-      song(
-        'new',
-        addedAt: DateTime(2026, 12, 1).millisecondsSinceEpoch,
-        days: 30,
-      ),
-      song(
-        'old',
-        addedAt: DateTime(2020, 1, 1).millisecondsSinceEpoch,
-        days: 2400,
-      ),
-      song('no-date', addedAt: null, days: 400),
-    ]);
-
-    final years = await SongDao().fetch_year_counts();
-    final byYear = {for (final entry in years) entry.year: entry.count};
-    expect(byYear[2026], 1);
-    expect(byYear[2020], 1);
-    expect(
-      byYear[DateTime.now().subtract(const Duration(days: 400)).year],
-      1,
-    );
-
-    final recent = await SongDao().fetch_recently_added(limit: 2);
-    expect(recent.map((song) => song.spotify_id), ['new', 'no-date']);
-
-    final preview = await SongDao().fetch_stack_preview(limit: 2);
-    expect(preview, hasLength(2));
-    expect(await SongDao().count_never_played(), 3);
-    await DatabaseHelper.clear_all();
-  });
-
   test('resume skips every already-decided song in one lookup', () async {
     await DatabaseHelper.clear_all();
     final songs = ['decided', 'open']

@@ -37,12 +37,36 @@ class ArtistAtlasCanvas extends StatefulWidget {
   State<ArtistAtlasCanvas> createState() => _ArtistAtlasCanvasState();
 }
 
-class _ArtistAtlasCanvasState extends State<ArtistAtlasCanvas> {
+class _ArtistAtlasCanvasState extends State<ArtistAtlasCanvas>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _pulse_ctrl;
+  bool _reduceMotion = false;
+
   @override
   void initState() {
     super.initState();
+    // The map breathes slowly: one clock, and the layout is computed once per
+    // build, not once per frame as the original pulse did.
+    _pulse_ctrl = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 6),
+    )..repeat(reverse: true);
     // Pre-warm artist cache on first render
     AtlasLayoutService.instance.warm_artist_cache();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final reduce = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+    if (reduce == _reduceMotion) return;
+    _reduceMotion = reduce;
+    if (reduce) {
+      _pulse_ctrl.stop();
+      _pulse_ctrl.value = 0.35;
+    } else {
+      _pulse_ctrl.repeat(reverse: true);
+    }
   }
 
   @override
@@ -53,6 +77,12 @@ class _ArtistAtlasCanvasState extends State<ArtistAtlasCanvas> {
     if (old.taste != widget.taste || old.weights != widget.weights) {
       AtlasLayoutService.instance.warm_artist_cache();
     }
+  }
+
+  @override
+  void dispose() {
+    _pulse_ctrl.dispose();
+    super.dispose();
   }
 
   List<Color> _node_colors(BuildContext context) {
@@ -131,13 +161,16 @@ class _ArtistAtlasCanvasState extends State<ArtistAtlasCanvas> {
 
                   return Stack(
                     children: [
-                      CustomPaint(
-                        size: size,
-                        painter: _AtlasPainter(
-                          layout: layout,
-                          user_color: AppColors.accent(context),
-                          edge_color: const Color(0xFF929A86),
-                          label_color: const Color(0xFFB8C0B0),
+                      RepaintBoundary(
+                        child: CustomPaint(
+                          size: size,
+                          painter: _AtlasPainter(
+                            layout: layout,
+                            pulse: _pulse_ctrl,
+                            user_color: AppColors.accent(context),
+                            edge_color: const Color(0xFF929A86),
+                            label_color: const Color(0xFFB8C0B0),
+                          ),
                         ),
                       ),
                       if (layout.nodes.isEmpty)
@@ -176,16 +209,18 @@ class _ArtistAtlasCanvasState extends State<ArtistAtlasCanvas> {
 
 class _AtlasPainter extends CustomPainter {
   final AtlasLayout layout;
+  final Animation<double> pulse;
   final Color       user_color;
   final Color       edge_color;
   final Color       label_color;
 
   _AtlasPainter({
     required this.layout,
+    required this.pulse,
     required this.user_color,
     required this.edge_color,
     required this.label_color,
-  });
+  }) : super(repaint: pulse);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -243,11 +278,11 @@ class _AtlasPainter extends CustomPainter {
     // top of the sentence.
     if (layout.nodes.isEmpty) return;
 
-    const pulse = 0.35;
-    final glow_radius = AppDimensions.atlas_you_size / 2 + 4 + pulse * 5;
+    final pulse_value = pulse.value;
+    final glow_radius = AppDimensions.atlas_you_size / 2 + 4 + pulse_value * 5;
     final glow_paint  = Paint()
       ..style      = PaintingStyle.fill
-      ..color      = user_color.withValues(alpha: 0.15 + pulse * 0.25)
+      ..color      = user_color.withValues(alpha: 0.15 + pulse_value * 0.25)
       ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6);
     canvas.drawCircle(layout.user_pos, glow_radius, glow_paint);
 
