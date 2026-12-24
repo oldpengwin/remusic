@@ -312,7 +312,7 @@ class SpotifyApiService {
     );
     if (playlist_id == null) return;
     await _post(
-      '$_base_url/playlists/$playlist_id/tracks',
+      '$_base_url/playlists/$playlist_id/items',
       body: {'uris': ['spotify:track:$spotify_track_id']},
     );
   }
@@ -326,14 +326,9 @@ class SpotifyApiService {
     );
     if (playlist_id == null) return;
     await _post(
-      '$_base_url/playlists/$playlist_id/tracks',
+      '$_base_url/playlists/$playlist_id/items',
       body: {'uris': ['spotify:track:$spotify_track_id']},
     );
-  }
-
-  Future<String?> fetch_user_id() async {
-    final response = await _get('$_base_url/me');
-    return response['id'] as String?;
   }
 
   Future<String?> _get_or_create_playlist({
@@ -345,11 +340,8 @@ class SpotifyApiService {
     final cached = await KeychainService.read(key);
     if (cached != null && cached.isNotEmpty) return cached;
 
-    final user_id = await fetch_user_id();
-    if (user_id == null) return null;
-
     final response = await _post(
-      '$_base_url/users/$user_id/playlists',
+      '$_base_url/me/playlists',
       body: {'name': name, 'description': description, 'public': public},
     );
 

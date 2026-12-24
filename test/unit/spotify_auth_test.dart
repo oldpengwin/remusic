@@ -39,6 +39,7 @@ class _SequenceAdapter implements HttpClientAdapter {
   _SequenceAdapter(this.responses);
 
   final List<ResponseBody Function()> responses;
+  final List<RequestOptions> requests = [];
   int calls = 0;
 
   @override
@@ -47,6 +48,7 @@ class _SequenceAdapter implements HttpClientAdapter {
     Stream<Uint8List>? requestStream,
     Future<void>? cancelFuture,
   ) async {
+    requests.add(options);
     final index = calls++;
     if (index >= responses.length) {
       throw StateError('unexpected request ${options.uri}');
@@ -138,6 +140,32 @@ void main() {
       ),
     );
     expect(adapter.calls, 2);
+  });
+
+  test('playlist writes use the February 2026 Spotify endpoints', () async {
+    FlutterSecureStorage.setMockInitialValues({
+      'spotify_access_token': 'token',
+      'spotify_token_expiry': DateTime.now()
+          .add(const Duration(hours: 1))
+          .millisecondsSinceEpoch
+          .toString(),
+    });
+
+    final adapter = _SequenceAdapter([
+      () => _jsonResponse(201, {'id': 'playlist-1'}),
+      () => _jsonResponse(201, {'snapshot_id': 'snapshot-1'}),
+    ]);
+    final service = SpotifyApiService.test(
+      dio: Dio()..httpClientAdapter = adapter,
+    );
+
+    await service.add_to_cleaned_playlist('track-1');
+
+    expect(adapter.requests, hasLength(2));
+    expect(adapter.requests[0].method, 'POST');
+    expect(adapter.requests[0].uri.path, '/v1/me/playlists');
+    expect(adapter.requests[1].method, 'POST');
+    expect(adapter.requests[1].uri.path, '/v1/playlists/playlist-1/items');
   });
 
   test('cold start restores the PKCE pair and exchanges the callback code', () async {
