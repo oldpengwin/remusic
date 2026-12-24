@@ -271,14 +271,22 @@ class _Hero extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // The logo sits at the centre of the orbit glyph, not beside it. The glyph
+    // box is larger than the visible ring, so offset it by the difference of
+    // the two sizes; the decoration then overhangs by 10px on every side
+    // without changing the hero's layout height.
+    const logo = AppDimensions.logo_large;
+    final overhang = (orbit - logo) / 2;
+
     return Stack(
       clipBehavior: Clip.none,
       children: [
         Positioned(
-          right: -40,
-          top: -30,
+          left: -(orbit / 2 - logo / 2),
+          top: AppSpacing.xxl - overhang,
           child: IgnorePointer(
             child: MomentGlyph(
+              key: const ValueKey('onboarding-hero-orbit'),
               moment: UiMoment.orbitPair,
               size: orbit,
               color: AppColors.accent(context),
@@ -293,7 +301,10 @@ class _Hero extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const RemusicLogo(size: LogoSize.large),
+              const RemusicLogo(
+                key: ValueKey('onboarding-hero-logo'),
+                size: LogoSize.large,
+              ),
               const SizedBox(height: AppSpacing.xl),
               ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 300),

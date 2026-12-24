@@ -299,6 +299,22 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('the onboarding logo is centred on its orbit ring', (tester) async {
+    await _pump(tester, const OnboardingScreen(), [
+      onboarding_view_model_provider.overrideWith(_FakeOnboarding.new),
+    ]);
+    final logo = tester.getCenter(
+      find.byKey(const ValueKey('onboarding-hero-logo')),
+    );
+    final orbit = tester.getCenter(
+      find.byKey(const ValueKey('onboarding-hero-orbit')),
+    );
+    expect((logo.dx - orbit.dx).abs(), lessThan(0.01));
+    expect((logo.dy - orbit.dy).abs(), lessThan(0.01));
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('connect renders services and the continue action', (tester) async {
     await _pump(tester, const ConnectScreen(), [
       connect_view_model_provider.overrideWith(_FakeConnect.new),
