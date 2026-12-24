@@ -37,13 +37,7 @@ class ArtistAtlasCanvas extends StatefulWidget {
   State<ArtistAtlasCanvas> createState() => _ArtistAtlasCanvasState();
 }
 
-class _ArtistAtlasCanvasState extends State<ArtistAtlasCanvas>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _pulse_ctrl = AnimationController(
-    vsync:    this,
-    duration: const Duration(milliseconds: 2000),
-  )..repeat(reverse: true);
-
+class _ArtistAtlasCanvasState extends State<ArtistAtlasCanvas> {
   @override
   void initState() {
     super.initState();
@@ -59,12 +53,6 @@ class _ArtistAtlasCanvasState extends State<ArtistAtlasCanvas>
     if (old.taste != widget.taste || old.weights != widget.weights) {
       AtlasLayoutService.instance.warm_artist_cache();
     }
-  }
-
-  @override
-  void dispose() {
-    _pulse_ctrl.dispose();
-    super.dispose();
   }
 
   List<Color> _node_colors(BuildContext context) {
@@ -100,7 +88,6 @@ class _ArtistAtlasCanvasState extends State<ArtistAtlasCanvas>
                 size: 28,
                 color: AppColors.accent(context),
                 initialActive: true,
-                loop: true,
                 interactive: false,
               ),
               const SizedBox(width: AppSpacing.sm),
@@ -134,48 +121,42 @@ class _ArtistAtlasCanvasState extends State<ArtistAtlasCanvas>
                     AppDimensions.atlas_canvas_height,
                   );
 
-                  return AnimatedBuilder(
-                    animation: _pulse_ctrl,
-                    builder: (_, __) {
-                      final layout = AtlasLayoutService.instance.compute_sync(
-                        taste: widget.taste,
-                        weights: widget.weights,
-                        trail: widget.trail,
-                        node_colors: _node_colors(context),
-                        canvas_size: size,
-                      );
+                  final layout = AtlasLayoutService.instance.compute_sync(
+                    taste: widget.taste,
+                    weights: widget.weights,
+                    trail: widget.trail,
+                    node_colors: _node_colors(context),
+                    canvas_size: size,
+                  );
 
-                      return Stack(
-                        children: [
-                          CustomPaint(
-                            size: size,
-                            painter: _AtlasPainter(
-                              layout: layout,
-                              pulse_value: _pulse_ctrl.value,
-                              user_color: AppColors.accent(context),
-                              edge_color: const Color(0xFF929A86),
-                              label_color: const Color(0xFFB8C0B0),
-                            ),
-                          ),
-                          if (layout.nodes.isEmpty)
-                            Positioned.fill(
-                              child: Center(
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(horizontal: 28),
-                                  child: Text(
-                                    'Keep songs to start drawing your map. Artists appear as their audio features resolve.',
-                                    textAlign: TextAlign.center,
-                                    style: AppTextStyles.body_small(context).copyWith(
-                                      color: AppColors.card_dark_t2(context),
-                                      fontSize: 11.5,
-                                    ),
-                                  ),
+                  return Stack(
+                    children: [
+                      CustomPaint(
+                        size: size,
+                        painter: _AtlasPainter(
+                          layout: layout,
+                          user_color: AppColors.accent(context),
+                          edge_color: const Color(0xFF929A86),
+                          label_color: const Color(0xFFB8C0B0),
+                        ),
+                      ),
+                      if (layout.nodes.isEmpty)
+                        Positioned.fill(
+                          child: Center(
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 28),
+                              child: Text(
+                                'Keep songs to start drawing your map. Artists appear as their audio features resolve.',
+                                textAlign: TextAlign.center,
+                                style: AppTextStyles.body_small(context).copyWith(
+                                  color: AppColors.card_dark_t2(context),
+                                  fontSize: 11.5,
                                 ),
                               ),
                             ),
-                        ],
-                      );
-                    },
+                          ),
+                        ),
+                    ],
                   );
                 },
               ),
@@ -195,14 +176,12 @@ class _ArtistAtlasCanvasState extends State<ArtistAtlasCanvas>
 
 class _AtlasPainter extends CustomPainter {
   final AtlasLayout layout;
-  final double      pulse_value;
   final Color       user_color;
   final Color       edge_color;
   final Color       label_color;
 
   _AtlasPainter({
     required this.layout,
-    required this.pulse_value,
     required this.user_color,
     required this.edge_color,
     required this.label_color,
@@ -264,10 +243,11 @@ class _AtlasPainter extends CustomPainter {
     // top of the sentence.
     if (layout.nodes.isEmpty) return;
 
-    final glow_radius = AppDimensions.atlas_you_size / 2 + 4 + pulse_value * 5;
+    const pulse = 0.35;
+    final glow_radius = AppDimensions.atlas_you_size / 2 + 4 + pulse * 5;
     final glow_paint  = Paint()
       ..style      = PaintingStyle.fill
-      ..color      = user_color.withValues(alpha: 0.15 + pulse_value * 0.25)
+      ..color      = user_color.withValues(alpha: 0.15 + pulse * 0.25)
       ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6);
     canvas.drawCircle(layout.user_pos, glow_radius, glow_paint);
 
@@ -282,9 +262,7 @@ class _AtlasPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _AtlasPainter old) =>
-      old.pulse_value != pulse_value ||
-      old.layout.user_pos != layout.user_pos;
+  bool shouldRepaint(covariant _AtlasPainter old) => true;
 }
 
 // ── Legend ─────────────────────────────────────────────────────────────────────

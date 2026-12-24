@@ -321,7 +321,6 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
                 size: 58,
                 color: AppColors.accent(context),
                 initialActive: true,
-                loop: true,
                 interactive: false,
               ),
               const SizedBox(height: AppSpacing.sm),

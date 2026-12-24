@@ -142,7 +142,6 @@ class _PaymentContent extends StatelessWidget {
                               size: 64,
                               color: AppColors.accent(context),
                               initialActive: true,
-                              loop: true,
                               interactive: false,
                             ),
                             const SizedBox(width: AppSpacing.md),
