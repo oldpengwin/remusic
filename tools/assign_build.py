@@ -86,13 +86,49 @@ def assign(token: str, group: str, build_id: str) -> None:
 
 
 def whats_new(token: str, build_id: str, text: str) -> None:
-    """TestFlight's 'what to test'. A tester reads this before updating."""
-    status, payload = asc_api.call('POST', '/v1/betaBuildLocalizations', token, {
-        'data': {
-            'type': 'betaBuildLocalizations',
-            'attributes': {'locale': 'en-GB', 'whatsNew': text[:4000]},
-            'relationships': {'build': {'data': {'type': 'builds', 'id': build_id}}},
-        }})
+    """TestFlight's 'what to test'. A tester reads this before updating.
+
+    TestFlight creates the build-localisation record as soon as it processes
+    the build. A second POST therefore returns 409, which used to leave every
+    new build with no tester note. Look up the existing row and PATCH it; POST
+    only when there is no row yet.
+    """
+    status, payload = asc_api.call(
+        'GET',
+        f'/v1/betaBuildLocalizations?filter[build]={build_id}',
+        token,
+    )
+    existing = None
+    if status == 200:
+        for item in payload.get('data', []):
+            if (item.get('attributes') or {}).get('locale') == 'en-GB':
+                existing = item
+                break
+
+    if existing is not None:
+        body = {
+            'data': {
+                'type': 'betaBuildLocalizations',
+                'id': existing['id'],
+                'attributes': {'whatsNew': text[:4000]},
+            }
+        }
+        status, payload = asc_api.call(
+            'PATCH',
+            f"/v1/betaBuildLocalizations/{existing['id']}",
+            token,
+            body,
+        )
+    else:
+        body = {
+            'data': {
+                'type': 'betaBuildLocalizations',
+                'attributes': {'locale': 'en-GB', 'whatsNew': text[:4000]},
+                'relationships': {'build': {'data': {'type': 'builds', 'id': build_id}}},
+            }
+        }
+        status, payload = asc_api.call('POST', '/v1/betaBuildLocalizations', token, body)
+
     if status not in (200, 201):
         print(f'whatsNew: {status} (not fatal)', flush=True)
 
