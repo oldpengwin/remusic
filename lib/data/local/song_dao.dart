@@ -274,13 +274,17 @@ class SongDao {
     return rows.map(SongModel.from_map).toList();
   }
 
-  /// Local downloaded Apple rows from the offline sync. The full MusicKit
-  /// library uses a different ID for the same song; the repository merges
-  /// these rows (keeping their decisions/history) instead of inserting twins.
+  /// Apple rows whose primary key is the local media-library ID, not the
+  /// MusicKit ID: freshly downloaded rows (mpmedia artwork) and rows already
+  /// merged with their MusicKit record (apple_music_id differs from the local
+  /// primary key while their artwork is now a network URL). The full library
+  /// sync merges into these instead of inserting twins on every refresh.
   Future<List<SongModel>> fetch_local_apple_songs() async {
     final rows = await _db.query(
       'songs',
-      where: "source_service = 'apple_music' AND album_art_url LIKE 'mpmedia://%'",
+      where: "source_service = 'apple_music' AND ("
+          "album_art_url LIKE 'mpmedia://%' OR "
+          "(apple_music_id IS NOT NULL AND apple_music_id != spotify_id))",
     );
     return rows.map(SongModel.from_map).toList();
   }

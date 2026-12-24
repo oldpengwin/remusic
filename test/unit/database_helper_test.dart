@@ -140,6 +140,19 @@ void main() {
           addedAt: DateTime(2024, 8, 1).millisecondsSinceEpoch,
           art: 'mpmedia://123',
           source: 'apple_music'),
+      SongModel(
+        spotify_id: 'local-merged',
+        title: 'Title merged',
+        artist: 'Artist merged',
+        album: 'Album merged',
+        album_art_url: 'https://example.test/cover.jpg',
+        added_at_ts: DateTime(2024, 9, 1).millisecondsSinceEpoch,
+        days_saved: 10,
+        play_count: 0,
+        source_service: 'apple_music',
+        apple_music_id: 'musicKit-999',
+        size_mb: 3,
+      ),
     ]);
 
     final history = await SongDao().fetch_random_history();
@@ -155,7 +168,7 @@ void main() {
     expect(dormant.map((s) => s.spotify_id), contains('unplayed'));
 
     final fresh = await SongDao().fetch_fresh_mix();
-    expect(fresh.first.spotify_id, 'local');
+    expect(fresh.first.spotify_id, 'local-merged');
 
     final kept = await SongDao().fetch_kept_mix();
     expect(kept.map((s) => s.spotify_id), ['high']);
@@ -165,11 +178,11 @@ void main() {
     final yearMix = await SongDao().fetch_year_mix(2024);
     expect(
       yearMix.map((s) => s.spotify_id).toSet(),
-      {'high', 'low', 'local'},
+      {'high', 'low', 'local', 'local-merged'},
     );
 
     final local = await SongDao().fetch_local_apple_songs();
-    expect(local.map((s) => s.spotify_id), ['local']);
+    expect(local.map((s) => s.spotify_id).toSet(), {'local', 'local-merged'});
 
     await DatabaseHelper.clear_all();
   });
