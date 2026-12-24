@@ -117,7 +117,7 @@ jobs:
             echo "::error::ReMusic is not running 12 seconds after launch; collecting simulator evidence"
             mkdir -p build/ios/diagnostics/crashes
             xcrun simctl spawn "$UDID" ps -ax > build/ios/diagnostics/ps.txt 2>&1 || true
-            xcrun simctl spawn "$UDID" log show --last 3m --style compact \
+            xcrun simctl spawn "$UDID" log show --last 10m --style compact \
               --predicate 'process == "Runner"' > build/ios/diagnostics/runner-simulator.log 2>&1 || true
             find "$HOME/Library/Logs/DiagnosticReports" -type f -name 'Runner*' -mmin -15 \
               -exec cp {} build/ios/diagnostics/crashes/ \; 2>/dev/null || true
@@ -134,7 +134,10 @@ jobs:
             done
             exit 1
           fi
-          xcrun simctl spawn "$UDID" log show --last 2m --style compact \
+          # The simulator's launchctl/log services can stall for minutes on a
+          # loaded runner; a 2-minute window missed a startup marker that had
+          # already been written. Keep a wide window.
+          xcrun simctl spawn "$UDID" log show --last 10m --style compact \
             --predicate 'process == "Runner"' > build/ios/diagnostics/runner-simulator.log 2>&1 || true
           if grep -q '\[startup\] database failed' build/ios/diagnostics/runner-simulator.log; then
             echo "::error::ReMusic opened but the library failed to initialise"
