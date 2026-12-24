@@ -95,6 +95,53 @@ What the suite covers:
   (`ReMusic launched, stayed running and opened its library`), the upload
   succeeded, and App Store Connect reports the build `VALID`, beta review
   `APPROVED`, both groups `IN_BETA_TESTING`, `autoNotifyEnabled` true.
+- On 24 December the user sent a recording of SongSweep (the competitor) and
+  one of ReMusic. The ReMusic recording showed the Motion Lab, a Clear card
+  whose album-cover slot was empty on the downloaded Apple Music path, and a
+  continuous full-screen custom-paint backdrop with decorative loop glyphs.
+- Build `51614725891` is the redesign. The new `Library` tab is the home:
+  Today's album-art collage, Years, Recently Added and the library counters.
+  The app opens there from onboarding and from a saved library. The Motion Lab
+  screen, its Settings/Your entries and its route are removed; `flutter_animate`
+  and the unused utility/codegen packages are gone; the decorative loop glyphs
+  and the full-screen animated backdrop are gone; the tab-bar backdrop blur and
+  the artist-atlas pulse are gone. The 36-glyph vector painter remains as the
+  internal icon implementation used by the few remaining toggles, but its
+  catalog screen no longer ships.
+- Downloaded Apple Music tracks now store `mpmedia://<persistentID>` instead of
+  no artwork URL. `MusicKitBridge.fetchArtwork` resolves the image for the
+  visible tile; local mapping happens off the main thread and only visible
+  covers decode. `ArtworkImage` handles both local and network covers; the
+  Clear card and Library tiles share one static placeholder. The Clear card
+  now shows the cover on the front of the tile.
+- Startup and sync are cached-first. `sync_library` falls back to local Apple
+  Music downloads before failing, no longer throws when one of two sources
+  succeeds, and offline with a local library uses it. The onboarding view model
+  adopts an existing MusicKit grant and skips onboarding when songs are already
+  saved; the connect screen can open the saved library even when a refresh
+  failed; a first sync from onboarding opens the Library directly. A background
+  bootstrapper refreshes connected services after the first frame. The 28MB
+  acoustic database is copied after the first frame and opened lazily; session
+  state is one query, the decision-resume check is one set query instead of an
+  N+1, and a refresh merges the current song so its new cover appears without a
+  relaunch. Build `51614725891` passed 96 tests, analyzer clean, and the
+  Simulator gate; App Store Connect reports it `VALID`, beta review `APPROVED`,
+  both groups `IN_BETA_TESTING`, `autoNotifyEnabled` true. Its What to Test
+  localisation was set on the build.
+- Follow-up commit `cdd0a83` (run `51616787515`) adds the keychain-resilient
+  Library home and its test. The run passed the full suite and the Simulator
+  gate and uploaded successfully (delivery UUID
+  `0ea67ccc-16f3-418d-b4c4-7dcf06a1ceeb`), but Apple had still not returned the
+  build to the App Store Connect build list when the 30-minute processing wait
+  expired, so the assign and beta-review steps did not run. It remained in Apple
+  processing; the installable update is `51614725891`. The final tree has 97
+  tests and an analyzer-clean checkout.
+- `tools/assign_build.py` now PATCHes an existing
+  `betaBuildLocalizations` record instead of POSTing a duplicate. TestFlight
+  creates that record during processing, so the old POST returned 409 and
+  silently left every build without a What to Test note. The fix was verified
+  against `51614725891` and pushed with `[skip ci]` so the release-note fix did
+  not spend another iOS build.
 - Codemagic is no longer part of the release path; its automatic triggers are
   disabled.
 
