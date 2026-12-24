@@ -1,13 +1,13 @@
 # Verification record
 
-Run on 21–23 December 2026 on the Windows build host.
+Run on 21–24 December 2026 on the Windows build host.
 
 ## Local checks
 
 | check | command | result |
 |---|---|---|
 | static analysis | `flutter analyze --no-fatal-infos` | **No issues found** |
-| unit + widget suite | `flutter test --reporter compact` | **81 passed** |
+| unit + widget suite | `flutter test --reporter compact` | **104 passed** |
 | iOS simulator launch and library open | `flutter build ios --simulator --debug`; `xcrun simctl launch`; assert the process stays alive and its log contains `[startup] library ready` | **required before archive; both the launch crash and the boot-retry screen were reproduced in the Simulator** |
 | scene delegate | `flutter test test/config/ios_orientation_test.dart` | **uses the framework `FlutterSceneDelegate`; no custom scene class** |
 | tablet and split-view layouts | `flutter test test/widget/screens_smoke_test.dart` | **all pages at 320, 507, 744, 834, 1024, 1194 and 1366 logical px; 1.3× text; no overflow** |
@@ -41,7 +41,13 @@ What the suite covers:
   the logbook;
 - the tablet tab dock is capped at 560 logical px and centred;
 - the iPad bundle declares all four multitasking orientations;
-- the SQLite schema, DAO ordering and decision persistence paths.
+- the SQLite schema, DAO ordering and decision persistence paths;
+- listening-history mix queries (played, dormant, recent, fresh, kept and year
+  rows), plus the merged-Apple-row idempotency guard and the MusicKit artwork
+  fallback;
+- the Discover Mixes shelf and its History Shuffle fixture;
+- merged downloaded Apple rows stay eligible for the local player, while pure
+  MusicKit rows stay on the streaming path.
 
 ## Distribution
 
@@ -173,6 +179,27 @@ What the suite covers:
   App Store Connect reports the build `VALID`, beta review `APPROVED`, both
   groups `IN_BETA_TESTING`, `autoNotifyEnabled` true, and the tester-facing
   What to Test note set. It supersedes `51614725891`.
+- Build `51651822128` (App Store Connect build
+  `0f92a392-74b0-46d8-bad9-6fb564a03541`) is the shipped revision for the
+  linked-account covers, MusicKit playback, offline-fallback semantics and
+  history Mixes. It passed the 104-test suite, the analyzer, both simulator and
+  unsigned-release builds, the serial archive, export, upload, assignment and
+  beta review. App Store Connect reports `VALID`, both groups
+  `IN_BETA_TESTING`, beta review `APPROVED`, `autoNotifyEnabled` true and the
+  new What to Test note. It supersedes `51635622871`.
+  The root cause of the reported "no cover / no preview" was the old Offline
+  Mode: while on, it skipped both connected-account syncs and only read local
+  Apple Music. The setting is now Offline fallback and only applies without a
+  connection. Covers resolve from MusicKit/Spotify artwork with a title+artist
+  MusicKit catalog fallback, and playback uses the linked MusicKit account via
+  `ApplicationMusicPlayer`, with preview and downloaded-media fallbacks.
+  Discover now generates History Shuffle, Dormant, On Repeat, Recently Played,
+  Fresh Press, Nostalgia and year mixes, each with a playable auto-advancing
+  sheet.
+  What the user saw in the preview screenshot was a synthetic test cover, not
+  device artwork; the old device build showed the static placeholder because
+  the account sync had been skipped. The orbit fallback remains for tracks whose
+  art cannot resolve even through the catalog.
 - Codemagic is no longer part of the release path; its automatic triggers are
   disabled.
 
