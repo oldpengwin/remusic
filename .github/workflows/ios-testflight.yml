@@ -318,7 +318,7 @@ jobs:
             --key-id "$ASC_KEY_ID" \
             --issuer "$ASC_ISSUER_ID" \
             --key-path "$HOME/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8" \
-            --what "ReMusic update: new Library home with Today, Years and Recently Added; Apple Music covers now load on every tile; the Motion Lab is gone; library refresh starts from saved songs and falls back to downloaded tracks. Try it offline."
+            --what "ReMusic update: the Clear, Discover and You shell is back with slow moving strands; the Clear sleeve shows its album cover and auto-plays a 30-second preview, including downloaded Apple Music. Tap the sleeve to pause, or switch Auto-play Previews off in Settings. The Motion Lab and the copied Library home are gone."
           python3 tools/assign_build.py \
             --app 6850462641 \
             --build "$BUILD_NUMBER" \
@@ -326,7 +326,7 @@ jobs:
             --key-id "$ASC_KEY_ID" \
             --issuer "$ASC_ISSUER_ID" \
             --key-path "$HOME/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8" \
-            --what "ReMusic update: new Library home with Today, Years and Recently Added; Apple Music covers now load on every tile; the Motion Lab is gone; library refresh starts from saved songs and falls back to downloaded tracks. Try it offline."
+            --what "ReMusic update: the Clear, Discover and You shell is back with slow moving strands; the Clear sleeve shows its album cover and auto-plays a 30-second preview, including downloaded Apple Music. Tap the sleeve to pause, or switch Auto-play Previews off in Settings. The Motion Lab and the copied Library home are gone."
 
       - name: Submit the build for TestFlight beta review
         if: ${{ github.event_name == 'push' || inputs.dry_run == false }}
