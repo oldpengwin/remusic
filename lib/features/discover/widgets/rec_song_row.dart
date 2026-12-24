@@ -1,4 +1,3 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_colors.dart';
@@ -6,6 +5,7 @@ import '../../../core/constants/app_dimensions.dart';
 import '../../../core/constants/app_text_styles.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../data/models/rec_song_model.dart';
+import '../../../shared/widgets/artwork_image.dart';
 
 /// One discovery result: cover, match, why it matches, and the two actions
 /// (preview and add to the public found playlist).
@@ -165,14 +165,12 @@ class _Cover extends StatelessWidget {
       height: AppDimensions.rec_cover_size,
       child: ClipRRect(
         borderRadius: radius,
-        child: rec.album_art_url == null
-            ? fallback
-            : CachedNetworkImage(
-                imageUrl: rec.album_art_url!,
-                fit: BoxFit.cover,
-                placeholder: (_, __) => fallback,
-                errorWidget: (_, __, ___) => fallback,
-              ),
+        child: ArtworkImage(
+          url: rec.album_art_url,
+          memCacheWidth: 180,
+          memCacheHeight: 180,
+          fallback: fallback,
+        ),
       ),
     );
   }

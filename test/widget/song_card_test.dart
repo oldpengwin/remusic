@@ -1,4 +1,7 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:remusic/core/theme/app_theme.dart';
 import 'package:remusic/data/models/song_model.dart';
@@ -109,6 +112,31 @@ void main() {
 
     await _pumpCard(tester, song: _song(nostalgia: 2));
     expect(find.textContaining('Kept 2×'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('downloaded Apple Music covers resolve from the local library',
+      (tester) async {
+    const channel = MethodChannel('com.remusic.music/musickit');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    var calls = 0;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method != 'fetchArtwork') return null;
+      calls++;
+      expect((call.arguments as Map)['id'], '123');
+      return Uint8List.fromList(base64Decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAE0lEQVR4nGM8YWTEAANMcBZeDgA8MgE0GRiVCQAAAABJRU5ErkJggg==',
+      ));
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+    await _pumpCard(tester, song: _song(art: 'mpmedia://123'));
+    await tester.pump(const Duration(milliseconds: 80));
+
+    expect(calls, 1);
+    expect(find.byType(Image), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });

@@ -23,6 +23,8 @@ import '../models/song_model.dart';
 //   IDs are MPMediaItem.persistentID (UInt64 as String) — stored in
 //   apple_music_id; spotify_id is set to the same value for DB keying.
 //   These songs will not have preview URLs (MPMediaItem has no preview).
+//   Their albumArtUrl is `mpmedia://<persistentID>`; fetch_artwork() resolves
+//   the image lazily for the visible tile.
 //
 // addToPlaylist():
 //   iOS 16+: MusicLibrary.shared.createPlaylist / add(_:to:)
@@ -93,6 +95,23 @@ class AppleMusicService {
     } on PlatformException catch (e) {
       debugPrint('MusicKit fetch downloaded error: ${e.code}');
       rethrow;
+    }
+  }
+
+  /// Resolves artwork for a local [MPMediaItem] by persistent ID. Returns null
+  /// while loading, for a missing cover, or on a non-iOS host. The caller shows
+  /// a static placeholder in that case; it never invents a cover.
+  Future<Uint8List?> fetch_artwork(String id, {int size = 600}) async {
+    try {
+      return await _channel.invokeMethod<Uint8List>('fetchArtwork', {
+        'id': id,
+        'size': size,
+      });
+    } on PlatformException catch (e) {
+      debugPrint('MusicKit fetch artwork error: ${e.code}');
+      return null;
+    } on MissingPluginException {
+      return null;
     }
   }
 

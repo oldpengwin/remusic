@@ -1,4 +1,3 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_colors.dart';
@@ -8,6 +7,7 @@ import '../../../core/constants/app_text_styles.dart';
 import '../../../core/motion/ui_moment.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../data/models/song_model.dart';
+import '../../../shared/widgets/artwork_image.dart';
 import '../../../shared/widgets/moments/moment_glyph.dart';
 import '../../../shared/widgets/remusic_page.dart';
 
@@ -53,16 +53,15 @@ class SongCard extends StatelessWidget {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                if (art != null && art.isNotEmpty)
-                  CachedNetworkImage(
-                    imageUrl: art,
-                    fit: BoxFit.cover,
-                    fadeInDuration: AppMotion.standard,
-                    placeholder: (_, __) => _AlbumFallback(song: song),
-                    errorWidget: (_, __, ___) => _AlbumFallback(song: song),
-                  )
-                else
-                  _AlbumFallback(song: song),
+                ArtworkImage(
+                  url: art,
+                  memCacheWidth: 640,
+                  memCacheHeight: 640,
+                  fallback: AlbumPlaceholder(
+                    seed: song.spotify_id,
+                    iconSize: 96,
+                  ),
+                ),
                 Positioned.fill(
                   child: DecoratedBox(
                     decoration: BoxDecoration(
@@ -181,52 +180,6 @@ class SongCard extends StatelessWidget {
               ),
             ),
         ],
-      ),
-    );
-  }
-}
-
-class _AlbumFallback extends StatelessWidget {
-  final SongModel song;
-
-  const _AlbumFallback({required this.song});
-
-  @override
-  Widget build(BuildContext context) {
-    final seed = song.spotify_id.codeUnits.fold<int>(0, (a, b) => a + b);
-    final palette = [
-      const Color(0xFF243A33),
-      const Color(0xFF2C3548),
-      const Color(0xFF3A2D29),
-      const Color(0xFF2D2A3B),
-      const Color(0xFF3B3526),
-    ];
-    final base = palette[seed % palette.length];
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: RadialGradient(
-          center: const Alignment(-0.25, -0.35),
-          radius: 1.1,
-          colors: [
-            Color.lerp(base, Colors.white, 0.16)!,
-            base,
-            const Color(0xFF141816),
-          ],
-        ),
-      ),
-      child: Center(
-        child: SizedBox(
-          width: 220,
-          height: 220,
-          child: MomentGlyph(
-            moment: UiMoment.orbitPair,
-            size: 220,
-            color: Colors.white.withValues(alpha: 0.34),
-            initialActive: true,
-            loop: true,
-            interactive: false,
-          ),
-        ),
       ),
     );
   }

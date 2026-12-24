@@ -12,6 +12,7 @@ import Flutter
 //   getAuthorizationStatus  → String
 //   fetchLibrary            → [[String: Any?]] — paginated, all tracks
 //   fetchDownloadedOnly     → [[String: Any?]] — MPMediaQuery, offline-safe
+//   fetchArtwork            → Uint8List? — lazy artwork for a local media item
 //   addToPlaylist           → Bool
 //   playPreview             → void
 //   stopPreview             → void
@@ -64,6 +65,15 @@ class MusicKitBridge: NSObject, FlutterPlugin {
 
     case "fetchDownloadedOnly":
       self.fetchDownloadedOnly(result: result)
+
+    case "fetchArtwork":
+      guard
+        let args     = call.arguments as? [String: Any],
+        let idString = args["id"]     as? String,
+        let id       = UInt64(idString)
+      else { result(nil); return }
+      let size = args["size"] as? Int ?? 600
+      self.fetchArtwork(id: id, size: size, result: result)
 
     case "addToPlaylist":
       guard let args = call.arguments as? [String: Any] else {
@@ -171,43 +181,84 @@ class MusicKitBridge: NSObject, FlutterPlugin {
     )
     query.addFilterPredicate(localFilter)
 
-    guard let items = query.items else {
-      result([])
+    let items = query.items ?? []
+
+    // Mapping a large local library is user-data work: keep it off the main
+    // thread so the first screen never waits for thousands of rows.
+    DispatchQueue.global(qos: .userInitiated).async {
+      let mapped: [[String: Any?]] = items.map { item in
+        // MPMediaItem has no artwork URL. Hand Dart a stable local reference;
+        // fetchArtwork() resolves and caches the image on demand.
+        let artworkURL = "mpmedia://\(item.persistentID)"
+
+        // dateAdded is available via value(forProperty:) on iOS 10+
+        let dateAdded = item.value(forProperty: MPMediaItemPropertyDateAdded) as? Date
+        let dateAddedISO = dateAdded.map { ISO8601DateFormatter().string(from: $0) }
+
+        return [
+          "id":            String(item.persistentID),
+          "title":         item.title as Any?,
+          "artist":        item.artist as Any?,
+          "album":         item.albumTitle as Any?,
+          "albumArtUrl":   artworkURL as Any?,
+          "durationMs":    item.playbackDuration > 0
+                             ? Int(item.playbackDuration * 1000) as Any
+                             : nil as Any?,
+          "previewUrl":    nil as Any?,
+          "playCount":     item.playCount as Any,
+          "lastPlayedDate":item.lastPlayedDate.map {
+                             ISO8601DateFormatter().string(from: $0)
+                           } as Any?,
+          "dateAdded":     dateAddedISO as Any?,
+          "isrc":          nil as Any?,          // MPMediaItem does not expose ISRC
+          "sizeBytes":     nil as Any?,
+        ]
+      }
+
+      DispatchQueue.main.async { result(mapped) }
+    }
+  }
+
+  // MARK: - Lazy local artwork
+  //
+  // MPMediaItem artwork is not addressable by URL. The downloaded-only sync
+  // stores `mpmedia://<persistentID>` in songs.album_art_url and the visible
+  // tile calls this method for the bytes. Only the visible tile pays for the
+  // image extraction, so a 4,000-song library does not decode 4,000 covers on
+  // first launch.
+
+  private func fetchArtwork(
+    id: UInt64,
+    size: Int,
+    result: @escaping FlutterResult
+  ) {
+    let query = MPMediaQuery.songs()
+    let filter = MPMediaPropertyPredicate(
+      value: NSNumber(value: id),
+      forProperty: MPMediaItemPropertyPersistentID,
+      comparisonType: .equalTo
+    )
+    query.addFilterPredicate(filter)
+
+    guard let artwork = query.items?.first?.artwork else {
+      result(nil)
       return
     }
 
-    let mapped: [[String: Any?]] = items.map { item in
-      let artworkURL: String? = {
-        // MPMediaItem artwork is not a URL — we return nil and let Dart
-        // fall back to a MusicKit artwork URL lookup by title/artist if needed.
-        return nil
-      }()
-
-      // dateAdded is available via value(forProperty:) on iOS 10+
-      let dateAdded = item.value(forProperty: MPMediaItemPropertyDateAdded) as? Date
-      let dateAddedISO = dateAdded.map { ISO8601DateFormatter().string(from: $0) }
-
-      return [
-        "id":            String(item.persistentID),
-        "title":         item.title as Any?,
-        "artist":        item.artist as Any?,
-        "album":         item.albumTitle as Any?,
-        "albumArtUrl":   artworkURL as Any?,
-        "durationMs":    item.playbackDuration > 0
-                           ? Int(item.playbackDuration * 1000) as Any
-                           : nil as Any?,
-        "previewUrl":    nil as Any?,
-        "playCount":     item.playCount as Any,
-        "lastPlayedDate":item.lastPlayedDate.map {
-                           ISO8601DateFormatter().string(from: $0)
-                         } as Any?,
-        "dateAdded":     dateAddedISO as Any?,
-        "isrc":          nil as Any?,          // MPMediaItem does not expose ISRC
-        "sizeBytes":     nil as Any?,
-      ]
+    let targetSize = max(64, min(size, 1024))
+    DispatchQueue.global(qos: .userInitiated).async {
+      let image = artwork.image(
+        at: CGSize(width: targetSize, height: targetSize)
+      )
+      let data = image?.jpegData(compressionQuality: 0.86)
+      DispatchQueue.main.async {
+        if let data {
+          result(FlutterStandardTypedData(bytes: data))
+        } else {
+          result(nil)
+        }
+      }
     }
-
-    result(mapped)
   }
 
   // MARK: - Add to playlist
@@ -302,7 +353,7 @@ class MusicKitBridge: NSObject, FlutterPlugin {
       "title":         song.title,
       "artist":        song.artistName,
       "album":         song.albumTitle as Any?,
-      "albumArtUrl":   song.artwork?.url(width: 400, height: 400)?.absoluteString as Any?,
+      "albumArtUrl":   song.artwork?.url(width: 640, height: 640)?.absoluteString as Any?,
       "durationMs":    song.duration.map { Int($0 * 1000) } as Any?,
       "previewUrl":    song.previewAssets?.first?.url?.absoluteString as Any?,
       "playCount":     song.playCount ?? 0 as Any,
