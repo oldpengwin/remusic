@@ -318,7 +318,7 @@ jobs:
             --key-id "$ASC_KEY_ID" \
             --issuer "$ASC_ISSUER_ID" \
             --key-path "$HOME/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8" \
-            --what "ReMusic: clean your playlists. Swipe through your saved library, keep what still sounds like you, and use the ear bath to reset every ten decisions."
+            --what "ReMusic update: new Library home with Today, Years and Recently Added; Apple Music covers now load on every tile; the Motion Lab is gone; library refresh starts from saved songs and falls back to downloaded tracks. Try it offline."
           python3 tools/assign_build.py \
             --app 6850462641 \
             --build "$BUILD_NUMBER" \
@@ -326,7 +326,7 @@ jobs:
             --key-id "$ASC_KEY_ID" \
             --issuer "$ASC_ISSUER_ID" \
             --key-path "$HOME/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8" \
-            --what "ReMusic: clean your playlists. Swipe through your saved library, keep what still sounds like you, and use the ear bath to reset every ten decisions."
+            --what "ReMusic update: new Library home with Today, Years and Recently Added; Apple Music covers now load on every tile; the Motion Lab is gone; library refresh starts from saved songs and falls back to downloaded tracks. Try it offline."
 
       - name: Submit the build for TestFlight beta review
         if: ${{ github.event_name == 'push' || inputs.dry_run == false }}
