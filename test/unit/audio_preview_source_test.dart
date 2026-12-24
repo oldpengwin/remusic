@@ -60,5 +60,23 @@ void main() {
       ),
       isFalse,
     );
+
+    // A downloaded row merged with its MusicKit library twin keeps the local
+    // persistent id as the primary key and gains the MusicKit id + artwork.
+    final merged = _song(
+      id: '456',
+      art: 'https://art.test/cover.jpg',
+      source: 'apple_music',
+      appleId: 'musicKit-456',
+    );
+    expect(AudioAnalysisService.is_local_apple_song(merged), isTrue);
+
+    final full = _song(
+      id: 'musicKit-456',
+      art: 'https://art.test/cover.jpg',
+      source: 'apple_music',
+      appleId: 'musicKit-456',
+    );
+    expect(AudioAnalysisService.is_local_apple_song(full), isFalse);
   });
 }

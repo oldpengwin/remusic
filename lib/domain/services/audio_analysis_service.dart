@@ -126,11 +126,17 @@ class AudioAnalysisService {
     return 'local:$id';
   }
 
-  /// Only downloaded Apple items with the local-art marker use the native
-  /// media-library player. A MusicKit UUID (network art) must stay on previews.
-  static bool is_local_apple_song(SongModel song) =>
-      song.source_service == 'apple_music' &&
-      (song.album_art_url?.startsWith('mpmedia://') ?? false);
+  /// Downloaded Apple items use the native media-library player. A row merged
+  /// with its MusicKit library twin keeps the local primary key while taking
+  /// networked artwork and the MusicKit id, so it is still a downloaded item:
+  /// the key and the MusicKit id now differ. A pure MusicKit row has both ids
+  /// equal and must stay on the streaming/preview path.
+  static bool is_local_apple_song(SongModel song) {
+    if (song.source_service != 'apple_music') return false;
+    if (song.album_art_url?.startsWith('mpmedia://') ?? false) return true;
+    final apple = song.apple_music_id;
+    return apple != null && apple.isNotEmpty && apple != song.spotify_id;
+  }
 
   void _set_active_preview(String? key) {
     _active_preview_key = key;
@@ -172,7 +178,9 @@ class AudioAnalysisService {
     if (generation != _playback_generation) return false;
 
     if (Platform.isIOS && is_local_apple_song(song)) {
-      final id = song.apple_music_id ?? song.spotify_id;
+      // For a merged row spotify_id remains the MPMedia persistent id while
+      // apple_music_id is the MusicKit id; the local player needs the former.
+      final id = song.spotify_id;
       bool started = false;
       try {
         started = await AppleMusicService.instance.play_local(id);
