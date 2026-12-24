@@ -53,16 +53,24 @@ class PrioritySortService {
   /// Called after library sync completes in the background.
   Future<void> refresh_stack() async {
     final new_stack = await _song_dao.fetch_swipe_stack();
-    // Splice new songs into the stack after the current position
-    // so in-progress session is not interrupted
+    // Splice new songs into the stack after the current position so an
+    // in-progress session is not interrupted. Reuse the refreshed row for the
+    // current card too: a sync can now supply its artwork, play count or
+    // added_at, and the rider must see that without relaunching.
     if (_current_idx < _stack.length) {
       final remaining = _stack.sublist(_current_idx);
+      final refreshed = <String, SongModel>{
+        for (final song in new_stack) song.spotify_id: song,
+      };
+      final merged_remaining = remaining
+          .map((song) => refreshed[song.spotify_id] ?? song)
+          .toList();
       final new_songs = new_stack
           .where((s) => !remaining.any((r) => r.spotify_id == s.spotify_id))
           .toList();
       _stack = [
         ..._stack.sublist(0, _current_idx),
-        ...remaining,
+        ...merged_remaining,
         ...new_songs,
       ];
     } else {
@@ -207,13 +215,10 @@ class PrioritySortService {
   // ── Helpers ───────────────────────────────────────────────────────────────
 
   Future<int> _find_resume_index() async {
-    // Find first song in stack that hasn't been decided on yet
-    for (int i = 0; i < _stack.length; i++) {
-      final has_decision = await _decision_dao.has_decision(
-        _stack[i].spotify_id,
-      );
-      if (!has_decision) return i;
-    }
-    return _stack.length; // All decided — stack exhausted
+    final decided = await _decision_dao.decided_ids();
+    final index = _stack.indexWhere(
+      (song) => !decided.contains(song.spotify_id),
+    );
+    return index < 0 ? _stack.length : index;
   }
 }

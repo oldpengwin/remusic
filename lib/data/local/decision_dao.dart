@@ -59,6 +59,18 @@ class DecisionDao {
     return rows.isNotEmpty;
   }
 
+  /// One query for the launch resume check. Asking `has_decision` per song
+  /// turned a 4,000-song library into 4,000 sequential SQLite round trips on
+  /// the first frame; the set makes that O(1) memory lookups.
+  Future<Set<String>> decided_ids() async {
+    final rows = await _db.query(
+      'decisions',
+      columns:  ['spotify_id'],
+      distinct: true,
+    );
+    return rows.map((row) => row['spotify_id'] as String).toSet();
+  }
+
   /// Returns the last decision for a song, or null.
   Future<DecisionModel?> last_decision_for(String spotify_id) async {
     final rows = await _db.query(
@@ -76,29 +88,27 @@ class DecisionDao {
   /// Loads persisted session stats from app_state table.
   /// Returns a SessionState populated from stored values.
   Future<SessionState> load_session_state() async {
-    Future<int> read_int(String key) async {
-      final val = await DatabaseHelper.read_state(key);
-      return val != null ? int.tryParse(val) ?? 0 : 0;
-    }
-
-    Future<double> read_double(String key) async {
-      final val = await DatabaseHelper.read_state(key);
-      return val != null ? double.tryParse(val) ?? 0.0 : 0.0;
-    }
-
-    Future<bool> read_bool(String key) async {
-      final val = await DatabaseHelper.read_state(key);
-      return val == 'true';
-    }
+    final values = await DatabaseHelper.read_states([
+      AppStateKeys.total_decisions,
+      AppStateKeys.deleted_count,
+      AppStateKeys.kept_count,
+      AppStateKeys.protected_count,
+      AppStateKeys.storage_saved_mb,
+      AppStateKeys.is_premium,
+      AppStateKeys.session_number,
+    ]);
+    int read_int(String key) => int.tryParse(values[key] ?? '') ?? 0;
+    double read_double(String key) => double.tryParse(values[key] ?? '') ?? 0.0;
+    bool read_bool(String key) => values[key] == 'true';
 
     return SessionState(
-      total_decisions:   await read_int(AppStateKeys.total_decisions),
-      deleted_count:     await read_int(AppStateKeys.deleted_count),
-      kept_count:        await read_int(AppStateKeys.kept_count),
-      protected_count:   await read_int(AppStateKeys.protected_count),
-      storage_saved_mb:  await read_double(AppStateKeys.storage_saved_mb),
-      is_premium:        await read_bool(AppStateKeys.is_premium),
-      session_number:    await read_int(AppStateKeys.session_number),
+      total_decisions:   read_int(AppStateKeys.total_decisions),
+      deleted_count:     read_int(AppStateKeys.deleted_count),
+      kept_count:        read_int(AppStateKeys.kept_count),
+      protected_count:   read_int(AppStateKeys.protected_count),
+      storage_saved_mb:  read_double(AppStateKeys.storage_saved_mb),
+      is_premium:        read_bool(AppStateKeys.is_premium),
+      session_number:    read_int(AppStateKeys.session_number),
       // session_decisions and hourly_decisions always reset on launch
       session_decisions: 0,
       hourly_decisions:  await count_last_hour(),
