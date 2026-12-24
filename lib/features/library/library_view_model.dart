@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/models/song_model.dart';
@@ -50,13 +51,15 @@ class LibraryViewModel extends AsyncNotifier<LibraryState> {
       repository.count_never_played(),
       repository.count_deleted(),
       repository.storage_saved(),
-      repository.get_connection_status(),
+      _safe_sources(repository),
       repository.year_counts(),
       repository.stack_preview(limit: 4),
       repository.recently_added(limit: 8),
     ]);
 
     final sources = values[5] as ({bool spotify, bool apple, bool lastfm});
+    // Keychain trouble must not take the whole saved library offline. The
+    // source flag only decides which empty-state action is offered.
     return LibraryState(
       available: values[0] as int,
       total: values[1] as int,
@@ -68,6 +71,17 @@ class LibraryViewModel extends AsyncNotifier<LibraryState> {
       today: values[7] as List<SongModel>,
       recently_added: values[8] as List<SongModel>,
     );
+  }
+
+  Future<({bool spotify, bool apple, bool lastfm})> _safe_sources(
+    SongRepository repository,
+  ) async {
+    try {
+      return await repository.get_connection_status();
+    } catch (error) {
+      debugPrint('[library] source flag read failed: ${error.runtimeType}');
+      return (spotify: false, apple: false, lastfm: false);
+    }
   }
 
   /// Pull-to-refresh and the explicit sync path share the same service the
