@@ -83,6 +83,18 @@ What the suite covers:
   before the archive. App Store Connect reports the build `VALID`, beta review
   `APPROVED`, both TestFlight groups `IN_BETA_TESTING`, `autoNotifyEnabled` true,
   and the tester `INSTALLED` in both groups.
+- After `51475467386` the app opened, but the user reported the library did not
+  sync. The reported screen showed the connect page with no service connected.
+  `app_links`' iOS setup requires the app to forward the initial scene URL on a
+  cold start, and Flutter's default deep linking must be off. Build
+  `51589326828` adds a custom `SceneDelegate` that forwards the initial URL to
+  `AppLinks`, sets `FlutterDeepLinkingEnabled` to false, and migrates the Spotify
+  playlist writes to the February 2026 endpoints (`/me/playlists` and
+  `/playlists/{id}/items`). The onboarding logo is now concentric with its orbit
+  ring; a widget test compares their centres. The Simulator gate passed
+  (`ReMusic launched, stayed running and opened its library`), the upload
+  succeeded, and App Store Connect reports the build `VALID`, beta review
+  `APPROVED`, both groups `IN_BETA_TESTING`, `autoNotifyEnabled` true.
 - Codemagic is no longer part of the release path; its automatic triggers are
   disabled.
 
