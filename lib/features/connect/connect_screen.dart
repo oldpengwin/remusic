@@ -17,7 +17,11 @@ import 'widgets/lastfm_setup_flow.dart';
 import 'widgets/service_button.dart';
 
 class ConnectScreen extends ConsumerStatefulWidget {
-  const ConnectScreen({super.key});
+  /// True when this screen was opened from onboarding. A completed first sync
+  /// then opens the Library directly instead of asking for another tap.
+  final bool autoStart;
+
+  const ConnectScreen({super.key, this.autoStart = false});
 
   @override
   ConsumerState<ConnectScreen> createState() => _ConnectScreenState();
@@ -38,6 +42,12 @@ class _ConnectScreenState extends ConsumerState<ConnectScreen> {
           SnackBar(content: Text(next.error!)),
         );
         vm.clear_error();
+      }
+      if (widget.autoStart &&
+          (prev?.syncing ?? false) &&
+          !next.syncing &&
+          next.can_continue) {
+        context.go(AppRoutes.library);
       }
     });
 
@@ -97,7 +107,8 @@ class _ConnectScreenState extends ConsumerState<ConnectScreen> {
                             subtitle: 'Saved songs, playlist write access',
                             connected: state.spotify_connected,
                             loading: state.spotify_loading,
-                            on_tap: state.spotify_connected
+                            on_tap: state.spotify_connected ||
+                                    state.spotify_loading
                                 ? null
                                 : () => setState(
                                       () => _pending_oauth =
@@ -114,12 +125,10 @@ class _ConnectScreenState extends ConsumerState<ConnectScreen> {
                             subtitle: 'Your MusicKit library and playlists',
                             connected: state.apple_connected,
                             loading: state.apple_loading,
-                            on_tap: state.apple_connected
+                            on_tap: state.apple_connected ||
+                                    state.apple_loading
                                 ? null
-                                : () => setState(
-                                      () => _pending_oauth =
-                                          OAuthService.apple,
-                                    ),
+                                : vm.connect_apple,
                           );
                           final lastfm = ServiceButton(
                             icon: const Icon(
@@ -185,7 +194,6 @@ class _ConnectScreenState extends ConsumerState<ConnectScreen> {
                               size: 38,
                               color: accent,
                               initialActive: true,
-                              loop: true,
                               interactive: false,
                             ),
                             const SizedBox(width: AppSpacing.sm),
@@ -239,20 +247,27 @@ class _ConnectScreenState extends ConsumerState<ConnectScreen> {
                       ),
                       const SizedBox(height: AppSpacing.sm),
                     ],
-                    if (state.sync_failed) ...[
+                    if (state.sync_note != null) ...[
                       Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Icon(
-                            Icons.cloud_off_rounded,
+                            state.sync_failed
+                                ? Icons.cloud_off_rounded
+                                : Icons.info_outline_rounded,
                             size: 16,
-                            color: AppColors.warning(context),
+                            color: state.sync_failed
+                                ? AppColors.warning(context)
+                                : AppColors.inkMuted(context),
                           ),
                           const SizedBox(width: AppSpacing.xs),
                           Expanded(
                             child: Text(
-                              'Your library didn’t finish syncing. Retry before you swipe.',
+                              state.sync_note!,
                               style: AppTextStyles.body_small(context).copyWith(
-                                color: AppColors.warning(context),
+                                color: state.sync_failed
+                                    ? AppColors.warning(context)
+                                    : AppColors.inkMuted(context),
                               ),
                             ),
                           ),
@@ -260,25 +275,33 @@ class _ConnectScreenState extends ConsumerState<ConnectScreen> {
                       ),
                       const SizedBox(height: AppSpacing.sm),
                     ],
-                    if (state.sync_failed)
+                    if (state.sync_failed && state.cached_songs == 0)
                       RemusicButton(
                         label: 'Retry library sync',
                         leading_icon: Icons.refresh_rounded,
                         onTap: vm.retry_sync,
                       )
-                    else
+                    else ...[
                       RemusicButton(
-                        label: state.syncing
+                        label: state.syncing && state.cached_songs == 0
                             ? 'Syncing your library…'
-                            : canContinue
-                                ? 'Continue to Clear'
-                                : 'Connect a service to continue',
-                        loading: state.syncing,
+                            : state.cached_songs > 0
+                                ? 'Open my library (${state.cached_songs})'
+                                : canContinue
+                                    ? 'Open my library'
+                                    : 'Connect a service to continue',
+                        loading: state.syncing && state.cached_songs == 0,
                         disabled: !canContinue,
                         onTap: canContinue
-                            ? () => context.go(AppRoutes.swipe)
+                            ? () => context.go(AppRoutes.library)
                             : null,
                       ),
+                      if (state.sync_failed && state.cached_songs > 0)
+                        TextButton(
+                          onPressed: vm.retry_sync,
+                          child: const Text('Retry library sync'),
+                        ),
+                    ],
                   ],
                 ),
               ),

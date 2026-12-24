@@ -16,8 +16,15 @@ class DatabaseHelper {
 
   static Future<void> init() async {
     _db = await _open();
-    await _copy_acoustic_brainz();
   }
+
+  static Future<void>? _acoustic_copy;
+
+  /// Installs the shipped offline feature database on first use. Callers that
+  /// need audio features await this; app launch does not, so the first frame is
+  /// not held hostage by a 28MB asset write.
+  static Future<void> ensure_acoustic_brainz() =>
+      _acoustic_copy ??= _copy_acoustic_brainz();
 
   static Database get instance {
     assert(_db != null, 'DatabaseHelper.init() must be called before accessing instance.');
@@ -238,6 +245,7 @@ class DatabaseHelper {
   }
 
   static Future<Database?> open_acoustic_brainz() async {
+    await ensure_acoustic_brainz();
     final dir  = await getDatabasesPath();
     final path = join(dir, _ab_db_name);
     if (!await File(path).exists()) return null;
@@ -272,6 +280,24 @@ class DatabaseHelper {
       limit:     1,
     );
     return rows.isNotEmpty ? rows.first['value'] as String? : null;
+  }
+
+  /// Read several app-state keys in one query. The session restore used to
+  /// issue seven sequential round trips before the first card could render.
+  static Future<Map<String, String>> read_states(Iterable<String> keys) async {
+    final list = keys.toList();
+    if (list.isEmpty) return const <String, String>{};
+    final placeholders = List.filled(list.length, '?').join(',');
+    final rows = await instance.query(
+      'app_state',
+      columns:   ['key', 'value'],
+      where:     'key IN ($placeholders)',
+      whereArgs: list,
+    );
+    return <String, String>{
+      for (final row in rows)
+        row['key'] as String: row['value'] as String,
+    };
   }
 
   static Future<void> write_state(String key, String value) async {

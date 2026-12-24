@@ -34,13 +34,13 @@ class SongRepository {
   // ── Library sync ──────────────────────────────────────────────────────────
 
   Future<int> sync_library({bool offline_mode = false}) async {
-    if (offline_mode) return _sync_apple_downloaded_only();
+    // "Downloaded songs only" is an explicit local source: do not let the
+    // absence of the network turn it into an error before Apple is tried.
+    if (offline_mode) return _sync_without_network(online: true);
 
     final connectivity = await Connectivity().checkConnectivity();
-    if (connectivity.contains(ConnectivityResult.none)) {
-      debugPrint('SongRepository: offline, sync refused');
-      throw StateError('Library sync requires a network connection');
-    }
+    final online = !connectivity.contains(ConnectivityResult.none);
+    if (!online) return _sync_without_network(online: false);
 
     int added = 0;
     Object? firstError;
@@ -60,8 +60,46 @@ class SongRepository {
         firstError ??= error;
       }
     }
-    if (firstError != null) throw firstError;
+
+    // The cloud library can be unavailable before the device is authorised
+    // or while the account is offline. Local downloads are still a valid
+    // library: use them before declaring the whole refresh a failure.
+    if (added == 0 && await KeychainService.apple_music_connected()) {
+      try {
+        final local = await _sync_apple_downloaded_only();
+        if (local > 0) {
+          added = local;
+          firstError = null;
+        }
+      } catch (error, stack) {
+        debugPrint('[sync] Apple Music local fallback failed: $error\n$stack');
+        firstError ??= error;
+      }
+    }
+
+    if (added == 0 && firstError != null) throw firstError;
     return added;
+  }
+
+  /// Offline and downloaded-only path. MPMediaQuery is local, so it remains
+  /// usable with no network; Spotify has no equivalent cache and is skipped.
+  Future<int> _sync_without_network({required bool online}) async {
+    if (await KeychainService.apple_music_connected()) {
+      return _sync_apple_downloaded_only();
+    }
+    if (!online) {
+      debugPrint('[sync] offline with no local Apple Music library; using cache');
+      throw const LibrarySyncException(
+        'No downloaded songs are available while offline.',
+        offline: true,
+      );
+    }
+    if (await KeychainService.spotify_connected()) {
+      throw const LibrarySyncException(
+        'Offline Mode is on. Turn it off to sync Spotify.',
+      );
+    }
+    return 0;
   }
 
   Future<int> _sync_spotify() async {
@@ -168,9 +206,17 @@ class SongRepository {
   // ── Stats ─────────────────────────────────────────────────────────────────
 
   Future<int>    count_total()    => _song_dao.count_total();
+  Future<int>    count_available()=> _song_dao.count_available();
   Future<int>    count_deleted()  => _song_dao.count_deleted();
   Future<int>    count_protected()=> _song_dao.count_protected();
+  Future<int>    count_never_played() => _song_dao.count_never_played();
   Future<double> storage_saved()  => _song_dao.sum_deleted_storage_mb();
+  Future<List<({int year, int count})>> year_counts() =>
+      _song_dao.fetch_year_counts();
+  Future<List<SongModel>> recently_added({int limit = 8}) =>
+      _song_dao.fetch_recently_added(limit: limit);
+  Future<List<SongModel>> stack_preview({int limit = 3}) =>
+      _song_dao.fetch_stack_preview(limit: limit);
 
   // ── Connection status ─────────────────────────────────────────────────────
 
@@ -186,6 +232,29 @@ class SongRepository {
       KeychainService.lastfm_connected(),
     ]);
     return (spotify: results[0], apple: results[1], lastfm: results[2]);
+  }
+
+  /// Reads the saved flags and, on iOS, adopts an existing MusicKit grant that
+  /// is still authorised even if this install has not saved it yet. This is the
+  /// "whatever it can find first" start: a previous permission or a restored
+  /// database is enough, without an error screen or another OAuth round trip.
+  Future<({bool spotify, bool apple, bool lastfm})>
+      refresh_connection_status() async {
+    var status = await get_connection_status();
+    if (!status.apple) {
+      try {
+        final auth = await _apple.get_authorisation_status();
+        if (auth == AppleMusicAuthStatus.authorized) {
+          await KeychainService.save_apple_music_token('authorized');
+          await DatabaseHelper.write_state(AppStateKeys.apple_connected, 'true');
+          status = (spotify: status.spotify, apple: true, lastfm: status.lastfm);
+          debugPrint('[boot] adopted existing Apple Music authorisation');
+        }
+      } catch (error) {
+        debugPrint('[boot] Apple Music status probe failed: ${error.runtimeType}');
+      }
+    }
+    return status;
   }
 
   // ── Disconnect ────────────────────────────────────────────────────────────
@@ -204,6 +273,16 @@ class SongRepository {
     await KeychainService.clear_lastfm();
     await DatabaseHelper.write_state(AppStateKeys.lastfm_connected, 'false');
   }
+}
+
+class LibrarySyncException implements Exception {
+  final String message;
+  final bool offline;
+
+  const LibrarySyncException(this.message, {this.offline = false});
+
+  @override
+  String toString() => message;
 }
 
 final song_repository_provider = Provider<SongRepository>(

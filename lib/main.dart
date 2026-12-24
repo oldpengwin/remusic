@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:audio_session/audio_session.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -6,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'app.dart';
 import 'core/theme/app_theme.dart';
 import 'data/local/database_helper.dart';
+import 'domain/services/library_sync_service.dart';
 import 'services/ad_service.dart';
 import 'services/att_service.dart';
 import 'services/iap_service.dart';
@@ -50,9 +53,14 @@ Future<void> _start() async {
       overrides: [
         dark_mode_provider.overrideWith((ref) => startInDark),
       ],
-      child: const RemusicApp(),
+      child: const _LibraryBootstrapper(child: RemusicApp()),
     ),
   );
+
+  // The offline feature database is optional on first frame. Copy it after
+  // the first frame so launch is not spent on a 28MB asset write; Discover
+  // waits for the same future if it is opened first.
+  unawaited(DatabaseHelper.ensure_acoustic_brainz());
 
   await _boot('audio session', () async {
     final session = await AudioSession.instance;
@@ -95,6 +103,32 @@ void main() async {
   // Optional native services are best-effort and log their own failures. The
   // database boot above is the one fatal gate.
   await _start();
+}
+
+class _LibraryBootstrapper extends ConsumerStatefulWidget {
+  final Widget child;
+
+  const _LibraryBootstrapper({required this.child});
+
+  @override
+  ConsumerState<_LibraryBootstrapper> createState() =>
+      _LibraryBootstrapperState();
+}
+
+class _LibraryBootstrapperState extends ConsumerState<_LibraryBootstrapper> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      await ref.read(library_sync_service_provider).refresh();
+      if (!mounted) return;
+      ref.read(library_revision_provider.notifier).state++;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 class _BootFailureApp extends StatefulWidget {

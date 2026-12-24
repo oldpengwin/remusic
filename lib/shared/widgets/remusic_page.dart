@@ -11,7 +11,7 @@ import 'remusic_responsive.dart';
 ///
 /// On a tablet the page keeps the same full-bleed backdrop while its content
 /// is centred at a comfortable measure. A page whose content genuinely needs
-/// more width (the Motion Lab, the logbook) passes a larger [maxContentWidth].
+/// more width (the logbook) passes a larger [maxContentWidth].
 class ReMusicPageScaffold extends StatelessWidget {
   final Widget child;
   final bool safeArea;

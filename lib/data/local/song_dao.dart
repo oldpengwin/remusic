@@ -117,38 +117,110 @@ class SongDao {
 
   // ── Fetch for swipe stack ────────────────────────────────────────────────
 
+  static const String _availableWhere =
+      'is_deleted = 0 AND (protected_until IS NULL OR protected_until < ?)';
+  static const String _zeroPlayedWhere =
+      '$_availableWhere AND play_count = 0';
+  static const String _playedWhere = '$_availableWhere AND play_count > 0';
+
+  // Rank by age and inverse plays. The 1000 multiplier is order-preserving and
+  // omitted here to keep the SQL equivalent to DormancyFormula.rank.
+  static const String _dormancyOrderBy =
+      '(CASE WHEN days_saved < 1 THEN 1 WHEN days_saved > 9999 THEN 9999 ELSE days_saved END) * 1.0 / '
+      '((CASE WHEN play_count > 999 THEN 999 ELSE play_count END) + 1) DESC';
+
   /// Returns the prioritised swipe stack:
   /// 1. Zero-play songs first (randomised among themselves)
   /// 2. Then descending by the forgotten-library rank from DormancyFormula
   /// 3. Excludes deleted songs and currently protected songs
   Future<List<SongModel>> fetch_swipe_stack() async {
     final now = DateTime.now().millisecondsSinceEpoch;
-
-    // Fetch zero-play songs separately to randomise them.
     final zero_rows = await _db.query(
       'songs',
-      where:     'is_deleted = 0 AND play_count = 0 AND (protected_until IS NULL OR protected_until < ?)',
+      where:     _zeroPlayedWhere,
       whereArgs: [now],
       orderBy:   'RANDOM()',
     );
-
-    // The old SQL sorted by (plays + 1) * days ASC, which surfaced recent saves
-    // before long-forgotten tracks. Rank by age and inverse plays instead. The
-    // 1000 multiplier is order-preserving and omitted here to keep the SQL
-    // equivalent to DormancyFormula.rank.
     final played_rows = await _db.query(
       'songs',
-      where:     'is_deleted = 0 AND play_count > 0 AND (protected_until IS NULL OR protected_until < ?)',
+      where:     _playedWhere,
       whereArgs: [now],
-      orderBy:
-          '(CASE WHEN days_saved < 1 THEN 1 WHEN days_saved > 9999 THEN 9999 ELSE days_saved END) * 1.0 / '
-          '((CASE WHEN play_count > 999 THEN 999 ELSE play_count END) + 1) DESC',
+      orderBy:   _dormancyOrderBy,
     );
-
     return [
       ...zero_rows.map(SongModel.from_map),
       ...played_rows.map(SongModel.from_map),
     ];
+  }
+
+  /// The first few cards only, for the Library's Today collage. It uses the
+  /// same ordering as Clear without loading the rest of a large stack.
+  Future<List<SongModel>> fetch_stack_preview({int limit = 3}) async {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final zero_rows = await _db.query(
+      'songs',
+      where:     _zeroPlayedWhere,
+      whereArgs: [now],
+      orderBy:   'RANDOM()',
+      limit:     limit,
+    );
+    final remaining = limit - zero_rows.length;
+    final played_rows = remaining <= 0
+        ? const <Map<String, Object?>>[]
+        : await _db.query(
+            'songs',
+            where:     _playedWhere,
+            whereArgs: [now],
+            orderBy:   _dormancyOrderBy,
+            limit:     remaining,
+          );
+    return [
+      ...zero_rows.map(SongModel.from_map),
+      ...played_rows.map(SongModel.from_map),
+    ];
+  }
+
+  /// Counts for the Library overview. `added_at_ts` is preferred; older rows
+  /// without it fall back to their saved age so no song disappears from the
+  /// year breakdown.
+  Future<List<({int year, int count})>> fetch_year_counts() async {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final rows = await _db.rawQuery('''
+      SELECT CAST(strftime(
+               '%Y',
+               COALESCE(added_at_ts, ? - days_saved * 86400000) / 1000,
+               'unixepoch',
+               'localtime'
+             ) AS INTEGER) AS year,
+             COUNT(*) AS n
+      FROM songs
+      WHERE is_deleted = 0
+      GROUP BY year
+      HAVING year IS NOT NULL
+      ORDER BY year DESC
+    ''', [now]);
+    return rows
+        .map((row) => (year: row['year'] as int, count: row['n'] as int))
+        .toList();
+  }
+
+  Future<List<SongModel>> fetch_recently_added({int limit = 8}) async {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final rows = await _db.rawQuery('''
+      SELECT * FROM songs
+      WHERE is_deleted = 0
+      ORDER BY COALESCE(added_at_ts, ? - days_saved * 86400000) DESC
+      LIMIT ?
+    ''', [now, limit]);
+    return rows.map(SongModel.from_map).toList();
+  }
+
+  Future<int> count_never_played() async {
+    final rows = await _db.rawQuery(
+      'SELECT COUNT(*) AS n FROM songs '
+      'WHERE is_deleted = 0 AND play_count = 0',
+    );
+    return rows.first['n'] as int? ?? 0;
   }
 
   // ── Fetch single ─────────────────────────────────────────────────────────
@@ -210,6 +282,18 @@ class SongDao {
 
   Future<int> count_total() async {
     final result = await _db.rawQuery('SELECT COUNT(*) as n FROM songs');
+    return result.first['n'] as int? ?? 0;
+  }
+
+  /// Songs that will actually appear in the Clear stack: not deleted and not
+  /// inside a protection window. This is the number the connect screen can
+  /// truthfully promise when a refresh could not reach the network.
+  Future<int> count_available() async {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final result = await _db.rawQuery(
+      'SELECT COUNT(*) as n FROM songs WHERE $_availableWhere',
+      [now],
+    );
     return result.first['n'] as int? ?? 0;
   }
 

@@ -25,7 +25,7 @@ class OnboardingScreen extends ConsumerWidget {
     ref.listen(onboarding_view_model_provider, (_, next) {
       next.whenData((state) {
         if (state.should_skip) {
-          context.go(AppRoutes.swipe);
+          context.go(AppRoutes.library);
         }
       });
     });
@@ -123,7 +123,7 @@ class _OnboardingContent extends StatelessWidget {
     final cta = RemusicButton(
       label: 'Start the cleanse',
       leading_icon: Icons.arrow_forward_rounded,
-      onTap: () => context.push(AppRoutes.connect),
+      onTap: () => context.push('${AppRoutes.connect}?from=onboarding'),
     );
 
     final footer = Row(
@@ -291,7 +291,6 @@ class _Hero extends StatelessWidget {
               size: orbit,
               color: AppColors.accent(context),
               initialActive: true,
-              loop: true,
               interactive: false,
             ),
           ),
@@ -363,7 +362,6 @@ class _StepRail extends StatelessWidget {
                     size: 32,
                     color: AppColors.accent(context),
                     initialActive: steps[i].$1 == UiMoment.constellation,
-                    loop: steps[i].$1 == UiMoment.constellation,
                     interactive: false,
                   ),
                   const SizedBox(width: AppSpacing.md),

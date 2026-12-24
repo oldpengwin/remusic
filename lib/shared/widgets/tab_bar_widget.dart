@@ -1,5 +1,3 @@
-import 'dart:ui';
-
 import 'package:flutter/material.dart';
 
 import '../../core/constants/app_colors.dart';
@@ -7,14 +5,14 @@ import '../../core/constants/app_dimensions.dart';
 import '../../core/constants/app_text_styles.dart';
 import '../../core/theme/app_tokens.dart';
 
-enum AppTab { clear, discover, you }
+enum AppTab { library, clear, discover, you }
 
 /// Bottom padding needed by a scrolling tab page so the dock never covers the
 /// last row. Add the safe-area inset on top.
 const double kTabBarSpace = 94;
 
 /// The dock is a phone-width object. On a tablet it stays centred at this
-/// measure rather than stretching its three targets across the whole screen.
+/// measure rather than stretching its four targets across the whole screen.
 const double kTabBarMaxWidth = 560;
 
 /// A quiet floating dock. The active tab is one authored pill rather than a
@@ -45,51 +43,53 @@ class RemusicTabBar extends StatelessWidget {
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: kTabBarMaxWidth),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(AppRadii.xl),
-            child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
-              child: Container(
-                height: AppDimensions.tab_bar_height,
-                decoration: BoxDecoration(
-                  color: surface.withValues(alpha: isDark ? 0.86 : 0.9),
-                  borderRadius: BorderRadius.circular(AppRadii.xl),
-                  border: Border.all(color: AppColors.line(context)),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: isDark ? 0.35 : 0.1),
-                      blurRadius: 30,
-                      offset: const Offset(0, 14),
-                    ),
-                  ],
+          child: Container(
+            key: const ValueKey('tab-dock'),
+            height: AppDimensions.tab_bar_height,
+            decoration: BoxDecoration(
+              color: surface.withValues(alpha: isDark ? 0.98 : 0.99),
+              borderRadius: BorderRadius.circular(AppRadii.xl),
+              border: Border.all(color: AppColors.line(context)),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: isDark ? 0.35 : 0.1),
+                  blurRadius: 30,
+                  offset: const Offset(0, 14),
                 ),
-                padding: const EdgeInsets.all(6),
-                child: Row(
-                  children: [
-                    _TabButton(
-                      label: 'Clear',
-                      icon: Icons.auto_awesome_rounded,
-                      active: active_tab == AppTab.clear,
-                      onTap: () => on_tab_change(AppTab.clear),
-                      semantics: 'Clear — review songs in your library',
-                    ),
-                    _TabButton(
-                      label: 'Discover',
-                      icon: Icons.explore_rounded,
-                      active: active_tab == AppTab.discover,
-                      onTap: () => on_tab_change(AppTab.discover),
-                      semantics: 'Discover — find new music',
-                    ),
-                    _TabButton(
-                      label: 'You',
-                      icon: Icons.person_rounded,
-                      active: active_tab == AppTab.you,
-                      onTap: () => on_tab_change(AppTab.you),
-                      semantics: 'You — your library, stats and settings',
-                    ),
-                  ],
+              ],
+            ),
+            padding: const EdgeInsets.all(6),
+            child: Row(
+              children: [
+                _TabButton(
+                  label: 'Library',
+                  icon: Icons.library_music_rounded,
+                  active: active_tab == AppTab.library,
+                  onTap: () => on_tab_change(AppTab.library),
+                  semantics: 'Library — your songs at a glance',
                 ),
-              ),
+                _TabButton(
+                  label: 'Clear',
+                  icon: Icons.auto_awesome_rounded,
+                  active: active_tab == AppTab.clear,
+                  onTap: () => on_tab_change(AppTab.clear),
+                  semantics: 'Clear — review songs in your library',
+                ),
+                _TabButton(
+                  label: 'Discover',
+                  icon: Icons.explore_rounded,
+                  active: active_tab == AppTab.discover,
+                  onTap: () => on_tab_change(AppTab.discover),
+                  semantics: 'Discover — find new music',
+                ),
+                _TabButton(
+                  label: 'You',
+                  icon: Icons.person_rounded,
+                  active: active_tab == AppTab.you,
+                  onTap: () => on_tab_change(AppTab.you),
+                  semantics: 'You — your library, stats and settings',
+                ),
+              ],
             ),
           ),
         ),
@@ -157,6 +157,8 @@ class _TabButton extends StatelessWidget {
                   Text(
                     label,
                     maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
                     style: AppTextStyles.tab_label(context, active: active),
                   ),
                 ],

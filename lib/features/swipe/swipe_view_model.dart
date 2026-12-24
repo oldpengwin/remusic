@@ -9,6 +9,7 @@ import '../../domain/repositories/discovery_repository.dart';
 import '../../domain/services/priority_sort_service.dart';
 import '../../domain/services/taste_engine_service.dart';
 import '../../domain/services/audio_analysis_service.dart';
+import '../../domain/services/library_sync_service.dart';
 import '../../services/iap_service.dart';
 import '../../core/constants/app_dimensions.dart';
 import '../../core/utils/haptics_util.dart';
@@ -70,6 +71,8 @@ class SwipeViewModel extends AsyncNotifier<SwipeState> {
 
   Timer? _toast_timer;
   Timer? _minute_timer;
+  bool _refresh_pending = false;
+  bool _ready = false;
 
   @override
   Future<SwipeState> build() async {
@@ -79,7 +82,19 @@ class SwipeViewModel extends AsyncNotifier<SwipeState> {
     _song_repo      = ref.read(song_repository_provider);
     _discovery_repo = ref.read(discovery_repository_provider);
 
+    // A background refresh writes new rows while the rider is already in the
+    // app. Refresh the in-memory stack instead of requiring a relaunch.
+    ref.listen<int>(library_revision_provider, (previous, next) {
+      if (previous == next) return;
+      if (!_ready) {
+        _refresh_pending = true;
+        return;
+      }
+      unawaited(_reload_stack());
+    });
+
     await _sort_service.init();
+    _ready = true;
     await _taste_engine.init();
 
     // Load persisted settings.
@@ -93,6 +108,11 @@ class SwipeViewModel extends AsyncNotifier<SwipeState> {
         await DatabaseHelper.read_state(AppStateKeys.vibration_on);
     final autoplay_setting =
         await DatabaseHelper.read_state(AppStateKeys.autoplay_on);
+
+    if (_refresh_pending) {
+      _refresh_pending = false;
+      await _sort_service.refresh_stack();
+    }
 
     final state = SwipeState(
       current_song:  _sort_service.current_song,
@@ -128,6 +148,20 @@ class SwipeViewModel extends AsyncNotifier<SwipeState> {
     });
 
     return state;
+  }
+
+  /// Called when a background library refresh finishes. If the provider is
+  /// still building, remember the signal and apply it before returning state.
+  Future<void> _reload_stack() async {
+    await _sort_service.refresh_stack();
+    if (state.valueOrNull == null) {
+      _refresh_pending = true;
+      return;
+    }
+    state_update((s) => s.copy_with(
+      current_song:   _sort_service.current_song,
+      stack_exhausted:_sort_service.is_exhausted,
+    ));
   }
 
   // ── Decision handlers ─────────────────────────────────────────────────────

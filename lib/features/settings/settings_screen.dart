@@ -216,16 +216,9 @@ class _SettingsContent extends StatelessWidget {
           ),
           const SettingsSectionLabel(text: 'Your cleanse'),
           _CleansePanel(state: state, vm: vm),
-          const SettingsSectionLabel(text: 'Craft'),
+          const SettingsSectionLabel(text: 'About'),
           SettingsGroup(
             rows: [
-              SettingsActionRow(
-                icon: Icons.motion_photos_on_outlined,
-                title: 'Motion lab',
-                subtitle: '36 interactions, live',
-                action_label: 'Open',
-                on_tap: () => context.push(AppRoutes.motionLab),
-              ),
               SettingsActionRow(
                 icon: Icons.privacy_tip_outlined,
                 title: AppStrings.settings_privacy,

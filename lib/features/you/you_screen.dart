@@ -16,7 +16,7 @@ import '../../shared/widgets/tab_bar_widget.dart';
 import '../stats/stats_view_model.dart';
 
 /// The "You" tab: the logbook at a glance, then the doors to settings, privacy
-/// and the Motion Lab. It is deliberately quieter than the swipe screen.
+/// and the logbook. It is deliberately quieter than the swipe screen.
 class YouScreen extends ConsumerStatefulWidget {
   const YouScreen({super.key});
 
@@ -147,45 +147,6 @@ class _YouScreenState extends ConsumerState<YouScreen> {
           title: 'Unlock unlimited',
           subtitle: 'One payment · no subscription',
           onTap: () => context.push(AppRoutes.payment),
-        ),
-        const SizedBox(height: AppSpacing.lg),
-        Text('Craft', style: AppTextStyles.section_label(context)),
-        const SizedBox(height: AppSpacing.xs),
-        Container(
-          decoration: BoxDecoration(
-            color: AppColors.surface(context),
-            borderRadius: BorderRadius.circular(AppRadii.lg),
-            border: Border.all(color: AppColors.line(context)),
-          ),
-          child: ListTile(
-            minTileHeight: 74,
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.md,
-              vertical: 6,
-            ),
-            leading: SizedBox(
-              width: 44,
-              height: 44,
-              child: MomentGlyph(
-                moment: UiMoment.orbitPair,
-                size: 44,
-                color: AppColors.accent(context),
-                initialActive: true,
-                loop: true,
-                interactive: false,
-              ),
-            ),
-            title: Text('Motion lab', style: AppTextStyles.label(context)),
-            subtitle: Text(
-              'The 36 small interactions behind ReMusic',
-              style: AppTextStyles.body_small(context),
-            ),
-            trailing: Icon(
-              Icons.chevron_right_rounded,
-              color: AppColors.inkMuted(context),
-            ),
-            onTap: () => context.push(AppRoutes.motionLab),
-          ),
         ),
       ],
     );

@@ -9,6 +9,7 @@ import '../../data/remote/apple_music_service.dart';
 import '../../data/secure/keychain_service.dart';
 import '../../data/local/database_helper.dart';
 import '../../domain/repositories/song_repository.dart';
+import '../../domain/services/library_sync_service.dart';
 
 // Connect screen view model.
 // Manages OAuth flows for Spotify, Apple Music, and Last.fm setup.
@@ -35,6 +36,8 @@ class ConnectState {
   final bool apple_loading;
   final bool syncing;
   final bool sync_failed;
+  final int cached_songs;
+  final String? sync_note;
   final String? error;
 
   const ConnectState({
@@ -45,11 +48,16 @@ class ConnectState {
     this.apple_loading     = false,
     this.syncing           = false,
     this.sync_failed       = false,
+    this.cached_songs      = 0,
+    this.sync_note,
     this.error,
   });
 
-  bool get can_continue =>
-      (spotify_connected || apple_connected) && !syncing && !sync_failed;
+  bool get can_continue {
+    final has_source = spotify_connected || apple_connected || cached_songs > 0;
+    final refresh_blocked = (syncing || sync_failed) && cached_songs == 0;
+    return has_source && !refresh_blocked;
+  }
 
   ConnectState copy_with({
     bool?   spotify_connected,
@@ -59,6 +67,9 @@ class ConnectState {
     bool?   apple_loading,
     bool?   syncing,
     bool?   sync_failed,
+    int?    cached_songs,
+    String? sync_note,
+    bool    clear_sync_note = false,
     String? error,
     bool    clear_error = false,
   }) => ConnectState(
@@ -69,6 +80,8 @@ class ConnectState {
         apple_loading:     apple_loading     ?? this.apple_loading,
         syncing:           syncing           ?? this.syncing,
         sync_failed:       sync_failed       ?? this.sync_failed,
+        cached_songs:      cached_songs      ?? this.cached_songs,
+        sync_note:         clear_sync_note ? null : (sync_note ?? this.sync_note),
         error:             clear_error ? null : (error ?? this.error),
       );
 }
@@ -110,12 +123,31 @@ class ConnectViewModel extends Notifier<ConnectState> {
   // ── Connection state restore ──────────────────────────────────────────────
 
   Future<void> _restore_connection_state() async {
-    final status = await _song_repo.get_connection_status();
+    final status = await _song_repo.refresh_connection_status();
+    final cached = await _song_repo.count_available();
+    if (_disposed) return;
+
     state = state.copy_with(
       spotify_connected: status.spotify,
       apple_connected:   status.apple,
       lastfm_connected:  status.lastfm,
+      cached_songs:      cached,
     );
+
+    if (!status.spotify && !status.apple) return;
+
+    if (cached > 0) {
+      // The rider can already enter with the saved stack. Refresh in the
+      // background so this screen is never a gate on a slow network.
+      final revision = ref.read(library_revision_provider.notifier);
+      unawaited(
+        ref.read(library_sync_service_provider).refresh().then((_) {
+          revision.state++;
+        }),
+      );
+    } else {
+      await _trigger_sync();
+    }
   }
 
   // ── Spotify OAuth ─────────────────────────────────────────────────────────
@@ -257,20 +289,43 @@ class ConnectViewModel extends Notifier<ConnectState> {
     state = state.copy_with(
       syncing: true,
       sync_failed: false,
+      clear_sync_note: true,
       clear_error: true,
     );
     try {
       final offlineMode =
           (await DatabaseHelper.read_state(AppStateKeys.offline_mode)) == 'true';
       await _song_repo.sync_library(offline_mode: offlineMode);
-      state = state.copy_with(syncing: false, sync_failed: false);
+      final cached = await _song_repo.count_available();
+      if (_disposed) return;
+      state = state.copy_with(
+        syncing: false,
+        sync_failed: false,
+        cached_songs: cached,
+        clear_sync_note: true,
+        sync_note: cached == 0
+            ? 'No saved songs were found yet. Connect another service or try again when your library is available.'
+            : null,
+      );
     } catch (error, stack) {
       debugPrint('[connect] library sync failed: $error\n$stack');
+      final cached = await _song_repo.count_available();
+      if (_disposed) return;
+      final reason = error is LibrarySyncException
+          ? error.message
+          : 'We couldn’t reach your library.';
       state = state.copy_with(
         syncing: false,
         sync_failed: true,
-        error: 'We couldn’t sync your library. Check your connection and try again.',
+        cached_songs: cached,
+        sync_note: cached > 0
+            ? 'Showing $cached saved songs. $reason We will keep trying in the background.'
+            : '$reason Check your connection, or try your downloaded songs.',
       );
+    } finally {
+      if (!_disposed) {
+        ref.read(library_revision_provider.notifier).state++;
+      }
     }
   }
 

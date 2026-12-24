@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/secure/keychain_service.dart';
+import '../../domain/repositories/song_repository.dart';
 
 // Onboarding view model.
 // Single responsibility: determine whether to show onboarding
@@ -19,19 +20,21 @@ class OnboardingViewModel extends AsyncNotifier<OnboardingState> {
   }
 
   Future<OnboardingState> _check_launch_destination() async {
+    final repository = ref.read(song_repository_provider);
     final results = await Future.wait([
-      KeychainService.spotify_connected(),
-      KeychainService.apple_music_connected(),
+      repository.refresh_connection_status(),
       KeychainService.is_premium(),
+      repository.count_available(),
     ]);
 
-    final spotify_connected = results[0];
-    final apple_connected   = results[1];
-    final is_premium        = results[2];
-    final any_connected     = spotify_connected || apple_connected;
+    final status = results[0] as ({bool spotify, bool apple, bool lastfm});
+    final spotify_connected = status.spotify;
+    final apple_connected   = status.apple;
+    final is_premium        = results[1] as bool;
+    final has_library       = (results[2] as int) > 0;
 
     return OnboardingState(
-      should_skip:       any_connected,
+      should_skip:       spotify_connected || apple_connected || has_library,
       spotify_connected: spotify_connected,
       apple_connected:   apple_connected,
       is_premium:        is_premium,

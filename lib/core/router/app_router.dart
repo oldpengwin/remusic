@@ -4,7 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../features/cleanser/cleanser_screen.dart';
 import '../../features/connect/connect_screen.dart';
 import '../../features/discover/discover_screen.dart';
-import '../../features/motion/motion_lab_screen.dart';
+import '../../features/library/library_screen.dart';
 import '../../features/onboarding/onboarding_screen.dart';
 import '../../features/payment/payment_screen.dart';
 import '../../features/privacy/privacy_screen.dart';
@@ -18,6 +18,7 @@ class AppRoutes {
   static const String onboarding = '/';
   static const String connect = '/connect';
   static const String shell = '/app';
+  static const String library = '/app/library';
   static const String swipe = '/app/swipe';
   static const String discover = '/app/discover';
   static const String you = '/app/you';
@@ -26,7 +27,6 @@ class AppRoutes {
   static const String settings = '/settings';
   static const String payment = '/payment';
   static const String privacy = '/privacy';
-  static const String motionLab = '/motion';
 }
 
 final app_router = GoRouter(
@@ -39,11 +39,21 @@ final app_router = GoRouter(
     ),
     GoRoute(
       path: AppRoutes.connect,
-      pageBuilder: (context, state) => _slide_page(const ConnectScreen(), state),
+      pageBuilder: (context, state) => _slide_page(
+        ConnectScreen(
+          autoStart: state.uri.queryParameters['from'] == 'onboarding',
+        ),
+        state,
+      ),
     ),
     ShellRoute(
       builder: (context, state, child) => MainShell(child: child),
       routes: [
+        GoRoute(
+          path: AppRoutes.library,
+          pageBuilder: (context, state) =>
+              _no_transition_page(const LibraryScreen(), state),
+        ),
         GoRoute(
           path: AppRoutes.swipe,
           pageBuilder: (context, state) =>
@@ -82,11 +92,6 @@ final app_router = GoRouter(
     GoRoute(
       path: AppRoutes.privacy,
       pageBuilder: (context, state) => _slide_page(const PrivacyScreen(), state),
-    ),
-    GoRoute(
-      path: AppRoutes.motionLab,
-      pageBuilder: (context, state) =>
-          _slide_page(const MotionLabScreen(), state),
     ),
   ],
 );
