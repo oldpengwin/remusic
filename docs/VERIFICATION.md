@@ -142,6 +142,37 @@ What the suite covers:
   silently left every build without a What to Test note. The fix was verified
   against `51614725891` and pushed with `[skip ci]` so the release-note fix did
   not spend another iOS build.
+- The user rejected the Library home as a one-for-one competitor copy and asked
+  for the old ReMusic shell back, lighter motion, the dynamic strands, and
+  auto-playing sleeve previews. Commit `b1a9897` removes the Library screen,
+  tab, route and its Library-only queries; restores the Clear/Discover/You dock
+  and the landing path; and brings back the motion signature at a slower weight:
+  three 26-second backdrop strands, the onboarding hero orbit, the Connect
+  constellation, the Discover taste ring and atlas breath, and the ear-bath
+  orbit/twist. Motion Lab remains deleted, the functional loaders remain, and
+  the frosted three-tab dock is back. The backdrop painter now repaints from the
+  clock instead of rebuilding a widget tree, and the Discover layout is computed
+  once per build rather than once per frame.
+- Commit `f4723ae` adds the sleeve autoplay. The Clear screen starts the current
+  song after a 250ms appearance delay, keyed to the song and audio source, and
+  starts again for the next card after a swipe. A manual pause survives a
+  settings round trip. The Clear provider stops audio when the page is disposed
+  and the app pauses; the Settings Auto-play switch updates a live Clear
+  provider. Network previews use the existing 30-second preview URL; downloaded
+  Apple Music items with `mpmedia://` art use
+  `MPMusicPlayerController` via `playLocal`, with native stop/pause/resume and a
+  30-second cap. The sleeve now shows a compact waveform while playing and
+  drives its play icon from the shared active-preview notifier. Previews switch
+  the audio session to playback with ducking and restore the ambient mixing
+  session after; the ear bath keeps its ambient session. The waveform painter
+  is shared and repaints from its clock without rebuilding the widget tree.
+- Build `51635622871` is the shipped revision containing the restored shell and
+  autoplay. The 101-test suite passed, the analyzer was clean, and the Simulator
+  gate passed; the archive, export and TestFlight upload succeeded, and the run
+  assigned both groups, wrote the new What to Test, and submitted beta review.
+  App Store Connect reports the build `VALID`, beta review `APPROVED`, both
+  groups `IN_BETA_TESTING`, `autoNotifyEnabled` true, and the tester-facing
+  What to Test note set. It supersedes `51614725891`.
 - Codemagic is no longer part of the release path; its automatic triggers are
   disabled.
 
