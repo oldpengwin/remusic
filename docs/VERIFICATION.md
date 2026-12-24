@@ -8,7 +8,7 @@ Run on 21–23 December 2026 on the Windows build host.
 |---|---|---|
 | static analysis | `flutter analyze --no-fatal-infos` | **No issues found** |
 | unit + widget suite | `flutter test --reporter compact` | **81 passed** |
-| iOS simulator launch | `flutter build ios --simulator --debug`; `xcrun simctl launch`; assert the process stays alive | **required before archive; the launch crash was reproduced on the phone and must not recur** |
+| iOS simulator launch and library open | `flutter build ios --simulator --debug`; `xcrun simctl launch`; assert the process stays alive and its log contains `[startup] library ready` | **required before archive; both the launch crash and the boot-retry screen were reproduced in the Simulator** |
 | scene delegate | `flutter test test/config/ios_orientation_test.dart` | **uses the framework `FlutterSceneDelegate`; no custom scene class** |
 | tablet and split-view layouts | `flutter test test/widget/screens_smoke_test.dart` | **all pages at 320, 507, 744, 834, 1024, 1194 and 1366 logical px; 1.3× text; no overflow** |
 | iPad orientation declaration | `flutter test test/config/ios_orientation_test.dart` | **all four iPad multitasking orientations present** |
@@ -70,12 +70,19 @@ What the suite covers:
   and now blocks the upload when the app does not stay alive.
 - The workflow builds, gates and uploads automatically on every push to `main`
   that touches app code, so subsequent fixes do not wait for a manual dispatch.
-- Build `51445874227` is the first fixed build. The workflow's simulator gate
-  printed `ReMusic launched and stayed running` after a 10-second hold (PID
-  21076), then built, signed and uploaded the IPA. App Store Connect reports the
-  build `VALID`, assigned to both TestFlight groups, with beta review `APPROVED`;
-  the build detail has `IN_BETA_TESTING` for internal and external testers and
-  `autoNotifyEnabled` true. The tester is `INSTALLED` in both groups.
+- Build `51445874227` fixed the launch crash; the process stayed alive, but the
+  phone then showed the library retry screen. The Simulator reproduced the
+  second failure in `DatabaseHelper._on_open`:
+  `DatabaseException(Error Domain=SqfliteDarwinDatabase Code=0 "not an error")
+  sql 'PRAGMA journal_mode=WAL;'`. `PRAGMA journal_mode` returns a result row,
+  and sqflite_darwin reports a result-returning `execute` as an error. The WAL
+  pragma was removed; the app uses a single connection, so the default rollback
+  journal is sufficient.
+- Build `51475467386` is the shipped library fix. The Simulator gate now requires
+  the `[startup] library ready` marker as well as a live process, and it passed
+  before the archive. App Store Connect reports the build `VALID`, beta review
+  `APPROVED`, both TestFlight groups `IN_BETA_TESTING`, `autoNotifyEnabled` true,
+  and the tester `INSTALLED` in both groups.
 - Codemagic is no longer part of the release path; its automatic triggers are
   disabled.
 
