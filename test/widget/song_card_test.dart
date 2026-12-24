@@ -10,14 +10,16 @@ import 'package:remusic/shared/widgets/waveform_animation.dart';
 
 SongModel _song({
   String id = 'track-1',
+  String title = 'Mrs Magic',
+  String artist = 'Strawberry Guy',
   String? art,
   int nostalgia = 0,
   int? protectedUntil,
 }) =>
     SongModel(
       spotify_id: id,
-      title: 'Mrs Magic',
-      artist: 'Strawberry Guy',
+      title: title,
+      artist: artist,
       album: 'F Song & Mrs Magic',
       album_art_url: art,
       days_saved: 365,
@@ -138,6 +140,37 @@ void main() {
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
 
     await _pumpCard(tester, song: _song(art: 'mpmedia://123'));
+    await tester.pump(const Duration(milliseconds: 80));
+
+    expect(calls, 1);
+    expect(find.byType(Image), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('a missing cover asks MusicKit art by title and artist',
+      (tester) async {
+    const channel = MethodChannel('com.remusic.music/musickit');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    var calls = 0;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method != 'fetchArtwork') return null;
+      calls++;
+      final args = call.arguments as Map;
+      expect(args['id'], '0');
+      expect(args['title'], 'Catalog Only');
+      expect(args['artist'], 'Test Artist');
+      return Uint8List.fromList(base64Decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAE0lEQVR4nGM8YWTEAANMcBZeDgA8MgE0GRiVCQAAAABJRU5ErkJggg==',
+      ));
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+    await _pumpCard(
+      tester,
+      song: _song(title: 'Catalog Only', artist: 'Test Artist'),
+    );
     await tester.pump(const Duration(milliseconds: 80));
 
     expect(calls, 1);

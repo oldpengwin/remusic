@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/local/song_dao.dart';
 import '../../data/local/database_helper.dart';
 import '../../data/models/song_model.dart';
+import '../../data/models/history_mix_model.dart';
 import '../../data/remote/spotify_api_service.dart';
 import '../../data/remote/apple_music_service.dart';
 import '../../data/secure/keychain_service.dart';
@@ -31,16 +32,92 @@ class SongRepository {
   Future<SongModel?> get_song(String spotify_id) =>
       _song_dao.fetch_by_id(spotify_id);
 
+  /// Generated playlists from the user's own listening history. These are
+  /// ephemeral; the user reshuffles them and plays a mix without touching the
+  /// streaming account's playlist collection.
+  Future<List<HistoryMix>> history_mixes() async {
+    final random = await _song_dao.fetch_random_history();
+    final dormant = await _song_dao.fetch_dormant_mix();
+    final top = await _song_dao.fetch_top_played();
+    final recent = await _song_dao.fetch_recent_played();
+    final fresh = await _song_dao.fetch_fresh_mix();
+    final kept = await _song_dao.fetch_kept_mix();
+    final years = await _song_dao.fetch_mix_years();
+    final year_mixes = <HistoryMix>[];
+    for (final year in years) {
+      final yearSongs = await _song_dao.fetch_year_mix(year);
+      if (yearSongs.isNotEmpty) {
+        year_mixes.add(HistoryMix(
+          id: 'year-$year',
+          title: '$year',
+          subtitle: 'Songs that entered your library in $year.',
+          songs: yearSongs,
+        ));
+      }
+    }
+    return [
+      if (random.isNotEmpty)
+        HistoryMix(
+          id: 'history-shuffle',
+          title: 'History Shuffle',
+          subtitle: 'A random walk through songs you’ve played.',
+          songs: random,
+        ),
+      if (dormant.isNotEmpty)
+        HistoryMix(
+          id: 'dormant',
+          title: 'Dormant',
+          subtitle: 'Old saves that fell out of rotation.',
+          songs: dormant,
+        ),
+      if (top.isNotEmpty)
+        HistoryMix(
+          id: 'on-repeat',
+          title: 'On Repeat',
+          subtitle: 'Your most-played tracks, pulled forward.',
+          songs: top,
+        ),
+      if (recent.isNotEmpty)
+        HistoryMix(
+          id: 'recently-played',
+          title: 'Recently Played',
+          subtitle: 'Where you left off in your listening history.',
+          songs: recent,
+        ),
+      if (fresh.isNotEmpty)
+        HistoryMix(
+          id: 'fresh-press',
+          title: 'Fresh Press',
+          subtitle: 'The newest arrivals in your library.',
+          songs: fresh,
+        ),
+      if (kept.isNotEmpty)
+        HistoryMix(
+          id: 'nostalgia',
+          title: 'Nostalgia',
+          subtitle: 'Songs you have kept before — your ReMusic history.',
+          songs: kept,
+        ),
+      ...year_mixes,
+    ];
+  }
+
   // ── Library sync ──────────────────────────────────────────────────────────
 
   Future<int> sync_library({bool offline_mode = false}) async {
-    // "Downloaded songs only" is an explicit local source: do not let the
-    // absence of the network turn it into an error before Apple is tried.
-    if (offline_mode) return _sync_without_network(online: true);
-
     final connectivity = await Connectivity().checkConnectivity();
     final online = !connectivity.contains(ConnectivityResult.none);
-    if (!online) return _sync_without_network(online: false);
+    if (!online) {
+      // Offline fallback is exactly that: a fallback when there is no
+      // connection. When the device is online, connected accounts always win.
+      if (!offline_mode) {
+        throw const LibrarySyncException(
+          'No connection. Turn on Offline fallback to use downloaded songs.',
+          offline: true,
+        );
+      }
+      return _sync_without_network(online: false);
+    }
 
     int added = 0;
     Object? firstError;
@@ -94,11 +171,7 @@ class SongRepository {
         offline: true,
       );
     }
-    if (await KeychainService.spotify_connected()) {
-      throw const LibrarySyncException(
-        'Offline Mode is on. Turn it off to sync Spotify.',
-      );
-    }
+    // Kept for callers that explicitly force the local path while online.
     return 0;
   }
 
@@ -117,6 +190,19 @@ class SongRepository {
     }
   }
 
+  static String _localMatchKey(SongModel song) {
+    String clean(String? value) =>
+        (value ?? '').trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
+    final title = clean(song.title);
+    final artist = clean(song.artist);
+    final album = clean(song.album);
+    // Album is the safer discriminator when both rows carry one; fall back to
+    // title/artist for uploads whose album metadata is missing.
+    return album.isEmpty
+        ? '$title|$artist'
+        : '$title|$artist|$album';
+  }
+
   Future<int> _sync_apple() async {
     try {
       final status = await _apple.get_authorisation_status();
@@ -125,9 +211,30 @@ class SongRepository {
       }
       final songs = await _apple.fetch_library();
       if (songs.isEmpty) return 0;
-      await _song_dao.upsert_all(songs);
-      debugPrint('Apple Music sync: ${songs.length} songs');
-      return songs.length;
+
+      // A downloaded-only row and its MusicKit library row are the same song
+      // under two IDs. Keep the local row (its decisions and play history) and
+      // let the full MusicKit record supply artwork, previews and the MusicKit
+      // id. Without this, switching Offline fallback off would double the
+      // library and split every decision between twins.
+      final local = await _song_dao.fetch_local_apple_songs();
+      List<SongModel> merged = songs;
+      if (local.isNotEmpty) {
+        final byKey = <String, SongModel>{};
+        for (final song in local) {
+          byKey.putIfAbsent(_localMatchKey(song), () => song);
+        }
+        merged = songs.map((song) {
+          final match = byKey[_localMatchKey(song)];
+          return match == null
+              ? song
+              : song.copy_with(spotify_id: match.spotify_id);
+        }).toList();
+      }
+
+      await _song_dao.upsert_all(merged);
+      debugPrint('Apple Music sync: ${merged.length} songs');
+      return merged.length;
     } catch (e) {
       debugPrint('Apple Music sync error: $e');
       rethrow;
@@ -174,7 +281,7 @@ class SongRepository {
         await KeychainService.apple_music_connected()) {
       try {
         await _apple.add_to_playlist(
-          track_id:             song.spotify_id,
+          track_id:             song.apple_music_id ?? song.spotify_id,
           playlist_name:        'cleaned by ReMusic',
           playlist_description: 'Songs cleaned from my library using ReMusic — remusic.app',
         );

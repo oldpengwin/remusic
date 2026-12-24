@@ -19,6 +19,7 @@ import '../../shared/widgets/remusic_responsive.dart';
 import '../../shared/widgets/tab_bar_widget.dart';
 import 'discover_view_model.dart';
 import 'widgets/artist_atlas_canvas.dart';
+import 'widgets/mixes_section.dart';
 import 'widgets/rec_song_row.dart';
 import 'widgets/taste_profile_card.dart';
 import 'widgets/weight_sliders.dart';
@@ -101,6 +102,12 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
       slivers: [
         _buildHeaderSliver(context),
         SliverToBoxAdapter(
+          child: MixesSection(
+            mixes: state.mixes,
+            onShuffle: vm.refresh_mixes,
+          ),
+        ),
+        SliverToBoxAdapter(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(
               AppDimensions.screen_h_padding,
@@ -176,6 +183,12 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
     return CustomScrollView(
       slivers: [
         _buildHeaderSliver(context),
+        SliverToBoxAdapter(
+          child: MixesSection(
+            mixes: state.mixes,
+            onShuffle: vm.refresh_mixes,
+          ),
+        ),
         SliverToBoxAdapter(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(

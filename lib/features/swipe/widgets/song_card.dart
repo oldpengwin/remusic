@@ -56,11 +56,14 @@ class SongCard extends StatelessWidget {
               children: [
                 ArtworkImage(
                   url: art,
+                  title: song.title,
+                  artist: song.artist,
                   memCacheWidth: 640,
                   memCacheHeight: 640,
                   fallback: AlbumPlaceholder(
                     seed: song.spotify_id,
                     iconSize: 96,
+                    showOrbit: true,
                   ),
                 ),
                 Positioned.fill(

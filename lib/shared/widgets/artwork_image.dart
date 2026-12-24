@@ -3,8 +3,10 @@ import 'dart:typed_data';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
+import '../../core/motion/ui_moment.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../data/remote/apple_music_service.dart';
+import 'moments/moment_glyph.dart';
 
 /// Album artwork from either a network URL or a local Apple Music reference.
 ///
@@ -15,6 +17,8 @@ import '../../data/remote/apple_music_service.dart';
 /// empty, animating ornament.
 class ArtworkImage extends StatelessWidget {
   final String? url;
+  final String? title;
+  final String? artist;
   final BoxFit fit;
   final Widget fallback;
   final Duration fadeInDuration;
@@ -26,6 +30,8 @@ class ArtworkImage extends StatelessWidget {
     super.key,
     required this.url,
     required this.fallback,
+    this.title,
+    this.artist,
     this.fit = BoxFit.cover,
     this.fadeInDuration = AppMotion.standard,
     this.memCacheWidth,
@@ -33,14 +39,34 @@ class ArtworkImage extends StatelessWidget {
     this.localArtworkSize = 600,
   });
 
+  bool get _hasCatalogIdentity =>
+      (title?.trim().isNotEmpty ?? false) ||
+      (artist?.trim().isNotEmpty ?? false);
+
+  Widget _catalogFallback() {
+    if (!_hasCatalogIdentity) return fallback;
+    return _LocalArtwork(
+      id: '0',
+      title: title,
+      artist: artist,
+      size: localArtworkSize,
+      fit: fit,
+      fallback: fallback,
+      memCacheWidth: memCacheWidth,
+      memCacheHeight: memCacheHeight,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final value = url;
-    if (value == null || value.isEmpty) return fallback;
+    if (value == null || value.isEmpty) return _catalogFallback();
 
     if (value.startsWith('mpmedia://')) {
       return _LocalArtwork(
         id: value.substring('mpmedia://'.length),
+        title: title,
+        artist: artist,
         size: localArtworkSize,
         fit: fit,
         fallback: fallback,
@@ -56,13 +82,15 @@ class ArtworkImage extends StatelessWidget {
       memCacheWidth: memCacheWidth,
       memCacheHeight: memCacheHeight,
       placeholder: (_, __) => fallback,
-      errorWidget: (_, __, ___) => fallback,
+      errorWidget: (_, __, ___) => _catalogFallback(),
     );
   }
 }
 
 class _LocalArtwork extends StatefulWidget {
   final String id;
+  final String? title;
+  final String? artist;
   final int size;
   final BoxFit fit;
   final Widget fallback;
@@ -71,6 +99,8 @@ class _LocalArtwork extends StatefulWidget {
 
   const _LocalArtwork({
     required this.id,
+    required this.title,
+    required this.artist,
     required this.size,
     required this.fit,
     required this.fallback,
@@ -88,14 +118,27 @@ class _LocalArtworkState extends State<_LocalArtwork> {
   @override
   void initState() {
     super.initState();
-    _artwork = _mediaArtwork(widget.id, widget.size);
+    _artwork = _mediaArtwork(
+      widget.id,
+      widget.size,
+      title: widget.title,
+      artist: widget.artist,
+    );
   }
 
   @override
   void didUpdateWidget(covariant _LocalArtwork oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.id != widget.id || oldWidget.size != widget.size) {
-      _artwork = _mediaArtwork(widget.id, widget.size);
+    if (oldWidget.id != widget.id ||
+        oldWidget.size != widget.size ||
+        oldWidget.title != widget.title ||
+        oldWidget.artist != widget.artist) {
+      _artwork = _mediaArtwork(
+        widget.id,
+        widget.size,
+        title: widget.title,
+        artist: widget.artist,
+      );
     }
   }
 
@@ -127,11 +170,13 @@ class _LocalArtworkState extends State<_LocalArtwork> {
 class AlbumPlaceholder extends StatelessWidget {
   final String seed;
   final double iconSize;
+  final bool showOrbit;
 
   const AlbumPlaceholder({
     super.key,
     this.seed = '',
     this.iconSize = 64,
+    this.showOrbit = false,
   });
 
   static const _palette = [
@@ -159,11 +204,25 @@ class AlbumPlaceholder extends StatelessWidget {
         ),
       ),
       child: Center(
-        child: Icon(
-          Icons.album_rounded,
-          size: iconSize,
-          color: Colors.white.withValues(alpha: 0.16),
-        ),
+        child: showOrbit
+            ? SizedBox(
+                width: 220,
+                height: 220,
+                child: MomentGlyph(
+                  moment: UiMoment.orbitPair,
+                  size: 220,
+                  color: Colors.white.withValues(alpha: 0.34),
+                  initialActive: true,
+                  loop: true,
+                  duration: const Duration(seconds: 18),
+                  interactive: false,
+                ),
+              )
+            : Icon(
+                Icons.album_rounded,
+                size: iconSize,
+                color: Colors.white.withValues(alpha: 0.16),
+              ),
       ),
     );
   }
@@ -172,15 +231,34 @@ class AlbumPlaceholder extends StatelessWidget {
 const int _maxArtworkFutures = 64;
 final Map<String, Future<Uint8List?>> _artworkFutures = <String, Future<Uint8List?>>{};
 
-Future<Uint8List?> _mediaArtwork(String id, int size) {
-  final key = '$id:$size';
+Future<Uint8List?> _mediaArtwork(
+  String id,
+  int size, {
+  String? title,
+  String? artist,
+}) {
+  final key = '$id:$size:${title ?? ''}:${artist ?? ''}';
   final cached = _artworkFutures[key];
   if (cached != null) return cached;
 
   if (_artworkFutures.length >= _maxArtworkFutures) {
     _artworkFutures.remove(_artworkFutures.keys.first);
   }
-  final future = AppleMusicService.instance.fetch_artwork(id, size: size);
+  final future = AppleMusicService.instance.fetch_artwork(
+    id,
+    size: size,
+    title: title,
+    artist: artist,
+  );
   _artworkFutures[key] = future;
+  future.then((bytes) {
+    if ((bytes == null || bytes.isEmpty) && identical(_artworkFutures[key], future)) {
+      _artworkFutures.remove(key);
+    }
+  }, onError: (_) {
+    if (identical(_artworkFutures[key], future)) {
+      _artworkFutures.remove(key);
+    }
+  });
   return future;
 }

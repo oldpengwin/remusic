@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/models/taste_vector_model.dart';
 import '../../data/models/rec_song_model.dart';
+import '../../data/models/history_mix_model.dart';
 import '../../data/secure/keychain_service.dart';
 import '../../domain/repositories/discovery_repository.dart';
 import '../../domain/repositories/song_repository.dart';
@@ -12,6 +14,7 @@ class DiscoverState {
   final TasteVectorModel       taste;
   final SliderWeights          weights;
   final List<RecSongModel>     recommendations;
+  final List<HistoryMix>       mixes;
   final bool                   is_loading_recs;
   final bool                   is_online;
   final bool                   lastfm_connected;
@@ -21,6 +24,7 @@ class DiscoverState {
     required this.taste,
     this.weights          = const SliderWeights(),
     this.recommendations  = const [],
+    this.mixes            = const [],
     this.is_loading_recs  = false,
     this.is_online        = true,
     this.lastfm_connected = false,
@@ -31,6 +35,7 @@ class DiscoverState {
     TasteVectorModel?    taste,
     SliderWeights?       weights,
     List<RecSongModel>?  recommendations,
+    List<HistoryMix>?    mixes,
     bool?                is_loading_recs,
     bool?                is_online,
     bool?                lastfm_connected,
@@ -39,6 +44,7 @@ class DiscoverState {
         taste:            taste            ?? this.taste,
         weights:          weights          ?? this.weights,
         recommendations:  recommendations  ?? this.recommendations,
+        mixes:            mixes            ?? this.mixes,
         is_loading_recs:  is_loading_recs  ?? this.is_loading_recs,
         is_online:        is_online        ?? this.is_online,
         lastfm_connected: lastfm_connected ?? this.lastfm_connected,
@@ -67,6 +73,7 @@ class DiscoverViewModel extends AsyncNotifier<DiscoverState> {
       taste:            taste,
       is_online:        is_connected,
       lastfm_connected: lastfm_connected,
+      mixes:            await _history_mixes(),
       atlas_source:     is_connected
           ? AtlasSourceStatus.online
           : AtlasSourceStatus.offline,
@@ -82,6 +89,25 @@ class DiscoverViewModel extends AsyncNotifier<DiscoverState> {
     ref.onDispose(() => _debounce_timer?.cancel());
 
     return initial;
+  }
+
+  Future<List<HistoryMix>> _history_mixes() async {
+    try {
+      return await _song_repo.history_mixes();
+    } catch (error, stack) {
+      debugPrint('[mixes] generation failed: $error\n$stack');
+      return const [];
+    }
+  }
+
+  /// Regenerates the generated mixes, reshuffling History Shuffle. The Clear
+  /// screen's decisions are independent; listening history is the source here.
+  Future<void> refresh_mixes() async {
+    final current = state.valueOrNull;
+    if (current == null) return;
+    final mixes = await _history_mixes();
+    if (!state.hasValue) return;
+    state = AsyncData(state.value!.copy_with(mixes: mixes));
   }
 
   // ── Slider weights ────────────────────────────────────────────────────────

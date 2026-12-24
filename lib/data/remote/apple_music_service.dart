@@ -101,11 +101,18 @@ class AppleMusicService {
   /// Resolves artwork for a local [MPMediaItem] by persistent ID. Returns null
   /// while loading, for a missing cover, or on a non-iOS host. The caller shows
   /// a static placeholder in that case; it never invents a cover.
-  Future<Uint8List?> fetch_artwork(String id, {int size = 600}) async {
+  Future<Uint8List?> fetch_artwork(
+    String id, {
+    int size = 600,
+    String? title,
+    String? artist,
+  }) async {
     try {
       return await _channel.invokeMethod<Uint8List>('fetchArtwork', {
         'id': id,
         'size': size,
+        'title': title,
+        'artist': artist,
       });
     } on PlatformException catch (e) {
       debugPrint('MusicKit fetch artwork error: ${e.code}');
@@ -178,6 +185,61 @@ class AppleMusicService {
       await _channel.invokeMethod('stopLocal');
     } on PlatformException catch (e) {
       debugPrint('MusicKit stop local error: ${e.message}');
+    } on MissingPluginException {
+      // The channel is absent in non-iOS runs and in some tests.
+    }
+  }
+
+  /// Plays the song through the user's MusicKit account. The native bridge
+  /// resolves the catalog song by title/artist and queues the full song in
+  /// ApplicationMusicPlayer. Returns false when the account cannot play it.
+  Future<bool> play_song({
+    required String title,
+    required String artist,
+  }) async {
+    if (!Platform.isIOS || title.isEmpty) return false;
+    try {
+      final result = await _channel.invokeMethod<bool>('playSong', {
+        'title': title,
+        'artist': artist,
+      });
+      return result ?? false;
+    } on PlatformException catch (e) {
+      debugPrint('MusicKit play song error: ${e.message}');
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
+  Future<void> stop_song() async {
+    if (!Platform.isIOS) return;
+    try {
+      await _channel.invokeMethod('stopSong');
+    } on PlatformException catch (e) {
+      debugPrint('MusicKit stop song error: ${e.message}');
+    } on MissingPluginException {
+      // The channel is absent in non-iOS runs and in some tests.
+    }
+  }
+
+  Future<void> pause_song() async {
+    if (!Platform.isIOS) return;
+    try {
+      await _channel.invokeMethod('pauseSong');
+    } on PlatformException catch (e) {
+      debugPrint('MusicKit pause song error: ${e.message}');
+    } on MissingPluginException {
+      // The channel is absent in non-iOS runs and in some tests.
+    }
+  }
+
+  Future<void> resume_song() async {
+    if (!Platform.isIOS) return;
+    try {
+      await _channel.invokeMethod('resumeSong');
+    } on PlatformException catch (e) {
+      debugPrint('MusicKit resume song error: ${e.message}');
     } on MissingPluginException {
       // The channel is absent in non-iOS runs and in some tests.
     }

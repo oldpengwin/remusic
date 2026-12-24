@@ -2,6 +2,7 @@ import MusicKit
 import MediaPlayer
 import AVFoundation
 import Flutter
+import Foundation
 
 // MusicKitBridge — Flutter Method Channel for MusicKit integration.
 //
@@ -18,6 +19,8 @@ import Flutter
 //   stopPreview             → void
 //   playLocal               → Bool — play a downloaded media-library item
 //   stopLocal / pauseLocal / resumeLocal → void — app-scoped library player
+//   playSong                → Bool — full song via the user's MusicKit account
+//   stopSong / pauseSong / resumeSong → void — MusicKit application player
 //
 // iOS minimum deployment target: 15.0
 // MusicLibraryRequest and playlist mutation require iOS 16+. On iOS 15 the full
@@ -70,13 +73,19 @@ class MusicKitBridge: NSObject, FlutterPlugin {
       self.fetchDownloadedOnly(result: result)
 
     case "fetchArtwork":
-      guard
-        let args     = call.arguments as? [String: Any],
-        let idString = args["id"]     as? String,
-        let id       = UInt64(idString)
-      else { result(nil); return }
-      let size = args["size"] as? Int ?? 600
-      self.fetchArtwork(id: id, size: size, result: result)
+      let args     = call.arguments as? [String: Any]
+      let idString = args?["id"] as? String ?? "0"
+      let id       = UInt64(idString) ?? 0
+      let size     = args?["size"] as? Int ?? 600
+      let title    = args?["title"] as? String
+      let artist   = args?["artist"] as? String
+      self.fetchArtwork(
+        id: id,
+        size: size,
+        title: title,
+        artist: artist,
+        result: result
+      )
 
     case "addToPlaylist":
       guard let args = call.arguments as? [String: Any] else {
@@ -110,6 +119,23 @@ class MusicKitBridge: NSObject, FlutterPlugin {
 
     case "resumeLocal":
       resumeLocal(result: result)
+
+    case "playSong":
+      guard
+        let args = call.arguments as? [String: Any],
+        let title = args["title"] as? String,
+        let artist = args["artist"] as? String
+      else { result(false); return }
+      playSong(title: title, artist: artist, result: result)
+
+    case "stopSong":
+      stopSong(result: result)
+
+    case "pauseSong":
+      pauseSong(result: result)
+
+    case "resumeSong":
+      resumeSong(result: result)
 
     default:
       result(FlutterMethodNotImplemented)
@@ -249,33 +275,135 @@ class MusicKitBridge: NSObject, FlutterPlugin {
   private func fetchArtwork(
     id: UInt64,
     size: Int,
+    title: String?,
+    artist: String?,
     result: @escaping FlutterResult
   ) {
-    let query = MPMediaQuery.songs()
-    let filter = MPMediaPropertyPredicate(
-      value: NSNumber(value: id),
-      forProperty: MPMediaItemPropertyPersistentID,
-      comparisonType: .equalTo
-    )
-    query.addFilterPredicate(filter)
+    let targetSize = max(64, min(size, 1024))
 
-    guard let artwork = query.items?.first?.artwork else {
+    // 1. The downloaded item's own artwork, when the media library is readable.
+    if id > 0 {
+      let query = MPMediaQuery.songs()
+      let filter = MPMediaPropertyPredicate(
+        value: NSNumber(value: id),
+        forProperty: MPMediaItemPropertyPersistentID,
+        comparisonType: .equalTo
+      )
+      query.addFilterPredicate(filter)
+
+      if let artwork = query.items?.first?.artwork {
+        DispatchQueue.global(qos: .userInitiated).async {
+          let image = artwork.image(
+            at: CGSize(width: targetSize, height: targetSize)
+          )
+          let data = image?.jpegData(compressionQuality: 0.86)
+          DispatchQueue.main.async {
+            if let data {
+              result(FlutterStandardTypedData(bytes: data))
+            } else {
+              result(nil)
+            }
+          }
+        }
+        return
+      }
+    }
+
+    // 2. The same album is usually in the Apple Music catalog. Resolve it through
+    //    MusicKit so ReMusic can show covers even when the local library did
+    //    not expose artwork (or the user only has a streaming library).
+    guard let title, !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
       result(nil)
       return
     }
 
-    let targetSize = max(64, min(size, 1024))
-    DispatchQueue.global(qos: .userInitiated).async {
-      let image = artwork.image(
-        at: CGSize(width: targetSize, height: targetSize)
-      )
-      let data = image?.jpegData(compressionQuality: 0.86)
-      DispatchQueue.main.async {
-        if let data {
+    Task {
+      guard let song = await resolveCatalogSong(title: title, artist: artist) else {
+        DispatchQueue.main.async { result(nil) }
+        return
+      }
+      guard
+        let artwork = song.artwork,
+        let url = artwork.url(width: targetSize, height: targetSize)
+      else {
+        DispatchQueue.main.async { result(nil) }
+        return
+      }
+      do {
+        let (data, _) = try await URLSession.shared.data(from: url)
+        DispatchQueue.main.async {
           result(FlutterStandardTypedData(bytes: data))
-        } else {
-          result(nil)
         }
+      } catch {
+        DispatchQueue.main.async { result(nil) }
+      }
+    }
+  }
+
+  private func resolveCatalogSong(title: String, artist: String?) async -> Song? {
+    let cleanTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+    let cleanArtist = (artist ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    var request = MusicCatalogSearchRequest(
+      term: "\(cleanTitle) \(cleanArtist)",
+      types: [Song.self]
+    )
+    request.limit = 5
+    do {
+      let response = try await request.response()
+      let wantedTitle = cleanTitle.lowercased()
+      let wantedArtist = cleanArtist.lowercased()
+      if let exact = response.songs.first(where: {
+        let titleMatch = $0.title.lowercased() == wantedTitle
+        let artistMatch = wantedArtist.isEmpty || $0.artistName.lowercased().contains(wantedArtist)
+        return titleMatch && artistMatch
+      }) {
+        return exact
+      }
+      return response.songs.first
+    } catch {
+      return nil
+    }
+  }
+
+  // MARK: - Full-song playback through the user's Apple Music account
+
+  private func playSong(title: String, artist: String, result: @escaping FlutterResult) {
+    Task { @MainActor in
+      guard MusicAuthorization.currentStatus == .authorized else {
+        result(false)
+        return
+      }
+      guard let song = await resolveCatalogSong(title: title, artist: artist) else {
+        result(false)
+        return
+      }
+      do {
+        ApplicationMusicPlayer.shared.queue = [song]
+        try await ApplicationMusicPlayer.shared.play()
+        result(true)
+      } catch {
+        result(false)
+      }
+    }
+  }
+
+  private func stopSong(result: @escaping FlutterResult) {
+    ApplicationMusicPlayer.shared.stop()
+    result(nil)
+  }
+
+  private func pauseSong(result: @escaping FlutterResult) {
+    ApplicationMusicPlayer.shared.pause()
+    result(nil)
+  }
+
+  private func resumeSong(result: @escaping FlutterResult) {
+    Task { @MainActor in
+      do {
+        try await ApplicationMusicPlayer.shared.play()
+        result(true)
+      } catch {
+        result(false)
       }
     }
   }

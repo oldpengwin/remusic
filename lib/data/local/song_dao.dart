@@ -155,6 +155,136 @@ class SongDao {
 
   // ── Fetch single ─────────────────────────────────────────────────────────
 
+  // ── History mixes ─────────────────────────────────────────────────────────
+
+  /// Songs the user has actually played, shuffled. This is the random walk
+  /// through listening history that powers the History Shuffle mix.
+  Future<List<SongModel>> fetch_random_history({int limit = 25}) async {
+    final rows = await _db.query(
+      'songs',
+      where: 'is_deleted = 0 AND play_count > 0',
+      orderBy: 'RANDOM()',
+      limit: limit,
+    );
+    return rows.map(SongModel.from_map).toList();
+  }
+
+  Future<List<SongModel>> fetch_top_played({int limit = 25}) async {
+    final rows = await _db.query(
+      'songs',
+      where: 'is_deleted = 0 AND play_count > 0',
+      orderBy: 'play_count DESC, last_played_ts DESC',
+      limit: limit,
+    );
+    return rows.map(SongModel.from_map).toList();
+  }
+
+  Future<List<SongModel>> fetch_dormant_mix({int limit = 25}) async {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final zero = await _db.query(
+      'songs',
+      where: _zeroPlayedWhere,
+      whereArgs: [now],
+      orderBy: 'RANDOM()',
+      limit: limit,
+    );
+    final remaining = limit - zero.length;
+    final played = remaining <= 0
+        ? const <Map<String, Object?>>[]
+        : await _db.query(
+            'songs',
+            where: _playedWhere,
+            whereArgs: [now],
+            orderBy: _dormancyOrderBy,
+            limit: remaining,
+          );
+    return [
+      ...zero.map(SongModel.from_map),
+      ...played.map(SongModel.from_map),
+    ];
+  }
+
+  Future<List<SongModel>> fetch_fresh_mix({int limit = 25}) async {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final rows = await _db.rawQuery('''
+      SELECT * FROM songs
+      WHERE is_deleted = 0
+      ORDER BY COALESCE(added_at_ts, ? - days_saved * 86400000) DESC
+      LIMIT ?
+    ''', [now, limit]);
+    return rows.map(SongModel.from_map).toList();
+  }
+
+  Future<List<SongModel>> fetch_recent_played({int limit = 25}) async {
+    final rows = await _db.query(
+      'songs',
+      where: 'is_deleted = 0 AND last_played_ts IS NOT NULL',
+      orderBy: 'last_played_ts DESC',
+      limit: limit,
+    );
+    return rows.map(SongModel.from_map).toList();
+  }
+
+  Future<List<SongModel>> fetch_kept_mix({int limit = 25}) async {
+    final rows = await _db.query(
+      'songs',
+      where: 'is_deleted = 0 AND (is_kept = 1 OR nostalgia_count > 0)',
+      orderBy: 'nostalgia_count DESC, last_played_ts DESC',
+      limit: limit,
+    );
+    return rows.map(SongModel.from_map).toList();
+  }
+
+  /// The newest save years, used for the year-mix generators. Older rows
+  /// without added_at_ts fall back to their saved age, matching the swipe
+  /// stack's date model.
+  Future<List<int>> fetch_mix_years({int limit = 3}) async {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final rows = await _db.rawQuery('''
+      SELECT CAST(strftime(
+               '%Y',
+               COALESCE(added_at_ts, ? - days_saved * 86400000) / 1000,
+               'unixepoch',
+               'localtime'
+             ) AS INTEGER) AS year
+      FROM songs
+      WHERE is_deleted = 0
+      GROUP BY year
+      HAVING year IS NOT NULL
+      ORDER BY year DESC
+      LIMIT ?
+    ''', [now, limit]);
+    return rows.map((row) => row['year'] as int).toList();
+  }
+
+  Future<List<SongModel>> fetch_year_mix(int year, {int limit = 25}) async {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final rows = await _db.rawQuery('''
+      SELECT * FROM songs
+      WHERE is_deleted = 0
+        AND CAST(strftime(
+              '%Y',
+              COALESCE(added_at_ts, ? - days_saved * 86400000) / 1000,
+              'unixepoch',
+              'localtime'
+            ) AS INTEGER) = ?
+      ORDER BY COALESCE(added_at_ts, ? - days_saved * 86400000) DESC
+      LIMIT ?
+    ''', [now, year, now, limit]);
+    return rows.map(SongModel.from_map).toList();
+  }
+
+  /// Local downloaded Apple rows from the offline sync. The full MusicKit
+  /// library uses a different ID for the same song; the repository merges
+  /// these rows (keeping their decisions/history) instead of inserting twins.
+  Future<List<SongModel>> fetch_local_apple_songs() async {
+    final rows = await _db.query(
+      'songs',
+      where: "source_service = 'apple_music' AND album_art_url LIKE 'mpmedia://%'",
+    );
+    return rows.map(SongModel.from_map).toList();
+  }
+
   Future<SongModel?> fetch_by_id(String spotify_id) async {
     final rows = await _db.query(
       'songs',

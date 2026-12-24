@@ -93,6 +93,87 @@ void main() {
     await DatabaseHelper.clear_all();
   });
 
+  test('history mixes read played, dormant, recent, year and local rows',
+      () async {
+    await DatabaseHelper.clear_all();
+    SongModel song(
+      String id, {
+      required int playCount,
+      required int? lastPlayed,
+      required int addedAt,
+      bool kept = false,
+      String? art,
+      String source = 'spotify',
+    }) =>
+        SongModel(
+          spotify_id: id,
+          title: 'Title $id',
+          artist: 'Artist $id',
+          album: 'Album $id',
+          album_art_url: art,
+          added_at_ts: addedAt,
+          days_saved: 10,
+          play_count: playCount,
+          last_played_ts: lastPlayed,
+          size_mb: 3,
+          is_kept: kept,
+          source_service: source,
+        );
+
+    await SongDao().upsert_all([
+      song('high',
+          playCount: 9,
+          lastPlayed: DateTime(2026, 12, 20).millisecondsSinceEpoch,
+          addedAt: DateTime(2024, 6, 1).millisecondsSinceEpoch,
+          kept: true),
+      song('low',
+          playCount: 2,
+          lastPlayed: DateTime(2026, 12, 10).millisecondsSinceEpoch,
+          addedAt: DateTime(2024, 7, 1).millisecondsSinceEpoch),
+      song('unplayed',
+          playCount: 0,
+          lastPlayed: null,
+          addedAt: DateTime(2020, 1, 1).millisecondsSinceEpoch),
+      song('local',
+          playCount: 0,
+          lastPlayed: null,
+          addedAt: DateTime(2024, 8, 1).millisecondsSinceEpoch,
+          art: 'mpmedia://123',
+          source: 'apple_music'),
+    ]);
+
+    final history = await SongDao().fetch_random_history();
+    expect(history.map((s) => s.spotify_id).toSet(), {'high', 'low'});
+
+    final top = await SongDao().fetch_top_played();
+    expect(top.map((s) => s.spotify_id).toList(), ['high', 'low']);
+
+    final recent = await SongDao().fetch_recent_played();
+    expect(recent.first.spotify_id, 'high');
+
+    final dormant = await SongDao().fetch_dormant_mix();
+    expect(dormant.map((s) => s.spotify_id), contains('unplayed'));
+
+    final fresh = await SongDao().fetch_fresh_mix();
+    expect(fresh.first.spotify_id, 'local');
+
+    final kept = await SongDao().fetch_kept_mix();
+    expect(kept.map((s) => s.spotify_id), ['high']);
+
+    final years = await SongDao().fetch_mix_years();
+    expect(years.first, 2024);
+    final yearMix = await SongDao().fetch_year_mix(2024);
+    expect(
+      yearMix.map((s) => s.spotify_id).toSet(),
+      {'high', 'low', 'local'},
+    );
+
+    final local = await SongDao().fetch_local_apple_songs();
+    expect(local.map((s) => s.spotify_id), ['local']);
+
+    await DatabaseHelper.clear_all();
+  });
+
   test('resume skips every already-decided song in one lookup', () async {
     await DatabaseHelper.clear_all();
     final songs = ['decided', 'open']

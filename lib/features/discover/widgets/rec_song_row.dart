@@ -167,6 +167,8 @@ class _Cover extends StatelessWidget {
         borderRadius: radius,
         child: ArtworkImage(
           url: rec.album_art_url,
+          title: rec.title,
+          artist: rec.artist,
           memCacheWidth: 180,
           memCacheHeight: 180,
           fallback: fallback,

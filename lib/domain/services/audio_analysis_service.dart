@@ -43,7 +43,7 @@ class AudioAnalysisService {
       if (state.processingState != ProcessingState.completed) return;
       // A local fallback may be playing behind a stale URL key; that player
       // owns the key until its own 30s stop or an explicit stop.
-      if (_native_local_playing) return;
+      if (_native_local_playing || _music_kit_playing) return;
       _preview_playing = false;
       if ((_active_preview_key ?? '').startsWith('url:')) {
         _set_active_preview(null);
@@ -63,6 +63,7 @@ class AudioAnalysisService {
   String? _active_preview_key;
   bool    _preview_playing       = false;
   bool    _native_local_playing  = false;
+  bool    _music_kit_playing     = false;
   bool    _cleanser_playing      = false;
   Timer?  _native_stop_timer;
   int     _playback_generation   = 0;
@@ -153,6 +154,14 @@ class AudioAnalysisService {
     final key = preview_key_for(song);
     await _activate_preview_session();
 
+    // Apple Music: play the full song through the user's MusicKit account.
+    // This is the path that makes the sleeve audible even when the track has
+    // no preview URL and its local asset is protected.
+    if (Platform.isIOS && song.source_service == 'apple_music') {
+      if (await _start_music_kit(song, key, generation)) return true;
+      if (generation != _playback_generation) return false;
+    }
+
     final url = song.preview_url;
     if (url != null && url.isNotEmpty) {
       final started = await _play_network_preview(url, key, generation);
@@ -185,7 +194,42 @@ class AudioAnalysisService {
       });
       return true;
     }
+
+    // Spotify without a preview: fall back to the same song in Apple Music if
+    // the linked MusicKit account can play it. Failing that, the sleeve stays
+    // quiet rather than pretending.
+    if (Platform.isIOS && song.source_service != 'apple_music') {
+      if (await _start_music_kit(song, key, generation)) return true;
+    }
     return _fail_preview(generation);
+  }
+
+  Future<bool> _start_music_kit(
+    SongModel song,
+    String key,
+    int generation,
+  ) async {
+    bool started = false;
+    try {
+      started = await AppleMusicService.instance.play_song(
+        title: song.title,
+        artist: song.artist,
+      );
+    } catch (error, stack) {
+      debugPrint('MusicKit preview failed: $error\n$stack');
+    }
+    if (generation != _playback_generation) {
+      if (started) await AppleMusicService.instance.stop_song();
+      return false;
+    }
+    if (!started) return false;
+    _music_kit_playing = true;
+    _set_active_preview(key);
+    _native_stop_timer?.cancel();
+    _native_stop_timer = Timer(const Duration(seconds: 30), () {
+      unawaited(stop_preview());
+    });
+    return true;
   }
 
   Future<bool> _fail_preview(int generation) async {
@@ -213,7 +257,9 @@ class AudioAnalysisService {
       unawaited(_preview_player.play().catchError((Object error, StackTrace stack) {
         _preview_playing = false;
         if (_active_preview_key == key) _set_active_preview(null);
-        if (generation == _playback_generation && !_native_local_playing) {
+        if (generation == _playback_generation &&
+            !_native_local_playing &&
+            !_music_kit_playing) {
           unawaited(_restore_ambient_session());
         }
         debugPrint('Preview playback error: $error\n$stack');
@@ -245,8 +291,10 @@ class AudioAnalysisService {
     _native_stop_timer = null;
     final had_network = _preview_playing;
     final had_native = _native_local_playing;
+    final had_music_kit = _music_kit_playing;
     _preview_playing = false;
     _native_local_playing = false;
+    _music_kit_playing = false;
     _set_active_preview(null);
 
     if (had_network) {
@@ -263,12 +311,23 @@ class AudioAnalysisService {
         debugPrint('Local preview stop error: $error');
       }
     }
+    if (had_music_kit) {
+      try {
+        await AppleMusicService.instance.stop_song();
+      } catch (error) {
+        debugPrint('MusicKit preview stop error: $error');
+      }
+    }
     await _restore_ambient_session();
   }
 
   Future<void> pause_preview() async {
     if (_native_local_playing) {
       await AppleMusicService.instance.pause_local();
+      return;
+    }
+    if (_music_kit_playing) {
+      await AppleMusicService.instance.pause_song();
       return;
     }
     if (_preview_playing) await _preview_player.pause();
@@ -279,10 +338,15 @@ class AudioAnalysisService {
       await AppleMusicService.instance.resume_local();
       return;
     }
+    if (_music_kit_playing) {
+      await AppleMusicService.instance.resume_song();
+      return;
+    }
     if (_preview_playing) await _preview_player.play();
   }
 
-  bool get is_preview_playing => _preview_playing || _native_local_playing;
+  bool get is_preview_playing =>
+      _preview_playing || _native_local_playing || _music_kit_playing;
 
   Stream<Duration>    get preview_position_stream => _preview_player.positionStream;
   Stream<PlayerState> get preview_state_stream    => _preview_player.playerStateStream;

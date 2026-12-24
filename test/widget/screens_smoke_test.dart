@@ -8,6 +8,7 @@ import 'package:remusic/shared/widgets/tab_bar_widget.dart';
 import 'package:remusic/data/local/database_helper.dart';
 import 'package:remusic/data/models/decision_model.dart';
 import 'package:remusic/data/models/rec_song_model.dart';
+import 'package:remusic/data/models/history_mix_model.dart';
 import 'package:remusic/data/models/song_model.dart';
 import 'package:remusic/data/models/taste_vector_model.dart';
 import 'package:remusic/features/cleanser/cleanser_screen.dart';
@@ -119,6 +120,23 @@ class _FakeDiscover extends DiscoverViewModel {
 
   @override
   List<AtlasTrailPoint> get atlas_trail => const [];
+}
+
+class _FakeDiscoverMixes extends _FakeDiscover {
+  @override
+  Future<DiscoverState> build() async {
+    final base = await super.build();
+    return base.copy_with(
+      mixes: [
+        HistoryMix(
+          id: 'history-shuffle',
+          title: 'History Shuffle',
+          subtitle: 'A random walk through songs you’ve played.',
+          songs: [_song(), _song()],
+        ),
+      ],
+    );
+  }
 }
 
 class _FakeStats extends StatsViewModel {
@@ -370,6 +388,18 @@ void main() {
     await tester.drag(find.byType(CustomScrollView), const Offset(0, -900));
     await tester.pump(const Duration(milliseconds: 180));
     expect(find.text('Show Me How'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('discover shows generated history mixes', (tester) async {
+    await _pump(tester, const DiscoverScreen(), [
+      discover_view_model_provider.overrideWith(_FakeDiscoverMixes.new),
+    ]);
+    expect(find.text('Mixes'), findsOneWidget);
+    expect(find.text('History Shuffle'), findsOneWidget);
+    expect(find.text('2 tracks'), findsOneWidget);
+    expect(find.text('Reshuffle'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });

@@ -318,7 +318,7 @@ jobs:
             --key-id "$ASC_KEY_ID" \
             --issuer "$ASC_ISSUER_ID" \
             --key-path "$HOME/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8" \
-            --what "ReMusic update: the Clear, Discover and You shell is back with slow moving strands; the Clear sleeve shows its album cover and auto-plays a 30-second preview, including downloaded Apple Music. Tap the sleeve to pause, or switch Auto-play Previews off in Settings. The Motion Lab and the copied Library home are gone."
+            --what "ReMusic update: covers now resolve through your linked MusicKit and Spotify accounts, and the Clear sleeve plays through MusicKit for up to 30 seconds. Offline fallback now only applies when there is no connection. Discover generates listening-history Mixes — History Shuffle, Dormant, On Repeat, Recently Played, Fresh Press, Nostalgia and year mixes — and tapping a mix plays it. Tap the sleeve to stop, or switch Auto-play Previews off in Settings."
           python3 tools/assign_build.py \
             --app 6850462641 \
             --build "$BUILD_NUMBER" \
@@ -326,7 +326,7 @@ jobs:
             --key-id "$ASC_KEY_ID" \
             --issuer "$ASC_ISSUER_ID" \
             --key-path "$HOME/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8" \
-            --what "ReMusic update: the Clear, Discover and You shell is back with slow moving strands; the Clear sleeve shows its album cover and auto-plays a 30-second preview, including downloaded Apple Music. Tap the sleeve to pause, or switch Auto-play Previews off in Settings. The Motion Lab and the copied Library home are gone."
+            --what "ReMusic update: covers now resolve through your linked MusicKit and Spotify accounts, and the Clear sleeve plays through MusicKit for up to 30 seconds. Offline fallback now only applies when there is no connection. Discover generates listening-history Mixes — History Shuffle, Dormant, On Repeat, Recently Played, Fresh Press, Nostalgia and year mixes — and tapping a mix plays it. Tap the sleeve to stop, or switch Auto-play Previews off in Settings."
 
       - name: Submit the build for TestFlight beta review
         if: ${{ github.event_name == 'push' || inputs.dry_run == false }}
