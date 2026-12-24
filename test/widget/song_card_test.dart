@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:remusic/core/theme/app_theme.dart';
 import 'package:remusic/data/models/song_model.dart';
 import 'package:remusic/features/swipe/widgets/song_card.dart';
+import 'package:remusic/shared/widgets/waveform_animation.dart';
 
 SongModel _song({
   String id = 'track-1',
@@ -94,6 +95,10 @@ void main() {
     expect(find.bySemanticsLabel('Pause preview'), findsOneWidget);
     expect(find.text('Delete'), findsOneWidget);
     expect(find.text('Keep'), findsNothing);
+    final wave = tester.widget<WaveformAnimation>(
+      find.byType(WaveformAnimation),
+    );
+    expect(wave.is_playing, isTrue);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });

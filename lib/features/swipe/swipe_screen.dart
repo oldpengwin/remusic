@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -8,6 +10,7 @@ import '../../core/constants/app_text_styles.dart';
 import '../../core/motion/ui_moment.dart';
 import '../../core/router/app_router.dart';
 import '../../core/theme/app_tokens.dart';
+import '../../data/models/song_model.dart';
 import '../../shared/widgets/moments/moment_glyph.dart';
 import '../../shared/widgets/remusic_button.dart';
 import '../../shared/widgets/remusic_logo.dart';
@@ -27,11 +30,125 @@ class SwipeScreen extends ConsumerStatefulWidget {
   ConsumerState<SwipeScreen> createState() => _SwipeScreenState();
 }
 
-class _SwipeScreenState extends ConsumerState<SwipeScreen> {
+class _SwipeScreenState extends ConsumerState<SwipeScreen>
+    with WidgetsBindingObserver {
   final _toast_ctrl = ToastOverlayController();
   final _card_key = GlobalKey<SwipeCardStackState>();
   double _drag_x = 0.0;
-  bool _is_playing = false;
+
+  bool _tickers_enabled = true;
+  SwipeViewModel? _vm;
+  String? _seen_song_key;
+  String? _autoplay_pending_key;
+  String? _autoplay_attempted_key;
+  String? _manual_pause_key;
+  Timer? _autoplay_timer;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Flutter's TickerMode is the authority on whether this route is visible:
+    // it drops when Settings/Payment is pushed over the shell and when the app
+    // is covered. Audio follows it, so the sleeve never narrates a hidden page.
+    final enabled = TickerMode.valuesOf(context).enabled;
+    if (enabled == _tickers_enabled) return;
+    _tickers_enabled = enabled;
+    if (enabled) {
+      unawaited(_resume_visibly());
+    } else {
+      _pause_visibly();
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    switch (state) {
+      case AppLifecycleState.paused:
+      case AppLifecycleState.inactive:
+      case AppLifecycleState.detached:
+        _pause_visibly();
+      case AppLifecycleState.resumed:
+        if (_tickers_enabled) unawaited(_resume_visibly());
+      case AppLifecycleState.hidden:
+        break;
+    }
+  }
+
+  @override
+  void dispose() {
+    _autoplay_timer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    final vm = _vm;
+    if (vm != null) unawaited(vm.stop_preview());
+    super.dispose();
+  }
+
+  void _pause_visibly() {
+    _autoplay_timer?.cancel();
+    _autoplay_pending_key = null;
+    // Clear the attempt so the same sleeve can autoplay again when it reappears.
+    _autoplay_attempted_key = null;
+    final vm = _vm;
+    if (vm != null) unawaited(vm.stop_preview());
+  }
+
+  Future<void> _resume_visibly() async {
+    if (!mounted) return;
+    await ref.read(swipe_view_model_provider.notifier).refresh_autoplay_setting();
+    if (!mounted) return;
+    _sync_autoplay();
+  }
+
+  void _sync_autoplay() {
+    if (!mounted || !_tickers_enabled) return;
+    final state = ref.read(swipe_view_model_provider).valueOrNull;
+    final song = state?.current_song;
+    if (state == null || song == null) return;
+    if (state.session.free_tier_exhausted || state.stack_exhausted) return;
+
+    final card_key = song.spotify_id;
+    if (_seen_song_key != card_key) {
+      _seen_song_key = card_key;
+      _autoplay_timer?.cancel();
+      _autoplay_pending_key = null;
+      _autoplay_attempted_key = null;
+      _manual_pause_key = null;
+    }
+    if (!state.autoplay_enabled) return;
+    if (_manual_pause_key == card_key) return;
+    if (_autoplay_attempted_key == card_key) return;
+    if (_autoplay_pending_key == card_key) return;
+    if (ModalRoute.of(context)?.isCurrent == false) return;
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    if (lifecycle != null && lifecycle != AppLifecycleState.resumed) return;
+
+    _autoplay_pending_key = card_key;
+    _autoplay_timer = Timer(const Duration(milliseconds: 250), () {
+      _autoplay_pending_key = null;
+      if (!mounted || !_tickers_enabled) return;
+      final latest = ref.read(swipe_view_model_provider).valueOrNull;
+      final latest_song = latest?.current_song;
+      if (latest == null || latest_song == null) return;
+      if (latest_song.spotify_id != card_key) return;
+      if (!latest.autoplay_enabled) return;
+      if (_manual_pause_key == card_key) return;
+      if (latest.session.free_tier_exhausted || latest.stack_exhausted) return;
+      if (ModalRoute.of(context)?.isCurrent == false) return;
+      final lifecycle_now = WidgetsBinding.instance.lifecycleState;
+      if (lifecycle_now != null &&
+          lifecycle_now != AppLifecycleState.resumed) {
+        return;
+      }
+      _autoplay_attempted_key = card_key;
+      unawaited(ref.read(swipe_view_model_provider.notifier).start_preview());
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -44,8 +161,10 @@ class _SwipeScreenState extends ConsumerState<SwipeScreen> {
         } else {
           _toast_ctrl.hide();
         }
+        _sync_autoplay();
       });
     });
+    WidgetsBinding.instance.addPostFrameCallback((_) => _sync_autoplay());
 
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -61,6 +180,7 @@ class _SwipeScreenState extends ConsumerState<SwipeScreen> {
 
   Widget _buildContent(BuildContext context, SwipeState state) {
     final vm = ref.read(swipe_view_model_provider.notifier);
+    _vm = vm;
     final gated = state.session.free_tier_exhausted;
     final hasCard = !gated && !state.stack_exhausted && state.current_song != null;
     final bottomInset = MediaQuery.paddingOf(context).bottom;
@@ -226,15 +346,23 @@ class _SwipeScreenState extends ConsumerState<SwipeScreen> {
                     ),
                   ),
                 ),
-                SwipeCardStack(
-                  key: _card_key,
-                  song: state.current_song,
-                  is_playing: _is_playing,
-                  on_play_tap: () => _onPlayTap(vm),
-                  on_delete: () => _onDelete(vm),
-                  on_keep: () => _onKeep(vm),
-                  on_drag_update: (dx) => setState(() => _drag_x = dx),
-                  vibration_enabled: state.vibration_enabled,
+                ValueListenableBuilder<String?>(
+                  valueListenable: vm.active_preview_key,
+                  builder: (context, active_key, _) {
+                    final song = state.current_song;
+                    final is_playing = song != null &&
+                        active_key == SwipeViewModel.preview_source_key_for(song);
+                    return SwipeCardStack(
+                      key: _card_key,
+                      song: song,
+                      is_playing: is_playing,
+                      on_play_tap: () => _onPlayTap(vm, song),
+                      on_delete: () => _onDelete(vm),
+                      on_keep: () => _onKeep(vm),
+                      on_drag_update: (dx) => setState(() => _drag_x = dx),
+                      vibration_enabled: state.vibration_enabled,
+                    );
+                  },
                 ),
               ],
             ),
@@ -245,19 +373,17 @@ class _SwipeScreenState extends ConsumerState<SwipeScreen> {
   }
 
   Future<void> _onDelete(SwipeViewModel vm) async {
-    setState(() {
-      _drag_x = 0;
-      _is_playing = false;
-    });
+    _autoplay_timer?.cancel();
+    _autoplay_pending_key = null;
+    setState(() => _drag_x = 0);
     final result = await vm.on_delete();
     _handleResult(result);
   }
 
   Future<void> _onKeep(SwipeViewModel vm) async {
-    setState(() {
-      _drag_x = 0;
-      _is_playing = false;
-    });
+    _autoplay_timer?.cancel();
+    _autoplay_pending_key = null;
+    setState(() => _drag_x = 0);
     final result = await vm.on_keep();
     _handleResult(result);
   }
@@ -275,9 +401,19 @@ class _SwipeScreenState extends ConsumerState<SwipeScreen> {
     }
   }
 
-  Future<void> _onPlayTap(SwipeViewModel vm) async {
-    final nowPlaying = await vm.toggle_preview();
-    if (mounted) setState(() => _is_playing = nowPlaying);
+  Future<void> _onPlayTap(SwipeViewModel vm, SongModel? song) async {
+    _autoplay_timer?.cancel();
+    _autoplay_pending_key = null;
+    final card_key = song?.spotify_id;
+    final was_playing = vm.is_preview_playing;
+    final now_playing = await vm.toggle_preview();
+    if (!mounted || card_key == null) return;
+    _autoplay_attempted_key = card_key;
+    if (now_playing) {
+      _manual_pause_key = null;
+    } else if (was_playing) {
+      _manual_pause_key = card_key;
+    }
   }
 }
 

@@ -15,7 +15,7 @@ import '../../shared/widgets/remusic_button.dart';
 import '../../shared/widgets/remusic_page.dart';
 import 'cleanser_view_model.dart';
 import 'widgets/countdown_display.dart';
-import 'widgets/waveform_animation.dart';
+import '../../shared/widgets/waveform_animation.dart';
 
 class CleanserScreen extends ConsumerStatefulWidget {
   const CleanserScreen({super.key});

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'package:audio_session/audio_session.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:just_audio/just_audio.dart';
@@ -7,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:path/path.dart' as p;
 
 import '../../data/models/song_model.dart';
+import '../../data/remote/apple_music_service.dart';
 import '../../data/local/acoustic_cache_dao.dart';
 import '../../data/local/database_helper.dart';
 
@@ -34,16 +36,105 @@ import '../../data/local/database_helper.dart';
 enum _EssentiaMode { disabled, wasm, ffi }
 
 class AudioAnalysisService {
-  AudioAnalysisService._();
+  AudioAnalysisService._() {
+    // The network player owns a real completion event. Clear the shared key so
+    // the sleeve returns to its play state when a 30s preview ends.
+    _preview_player.playerStateStream.listen((state) {
+      if (state.processingState != ProcessingState.completed) return;
+      // A local fallback may be playing behind a stale URL key; that player
+      // owns the key until its own 30s stop or an explicit stop.
+      if (_native_local_playing) return;
+      _preview_playing = false;
+      if ((_active_preview_key ?? '').startsWith('url:')) {
+        _set_active_preview(null);
+      }
+      unawaited(_restore_ambient_session());
+    });
+  }
   static final AudioAnalysisService instance = AudioAnalysisService._();
 
   final AudioPlayer      _preview_player  = AudioPlayer();
   final AudioPlayer      _cleanser_player = AudioPlayer();
   final AcousticCacheDao _cache_dao       = AcousticCacheDao();
 
-  bool          _preview_playing  = false;
-  bool          _cleanser_playing = false;
-  _EssentiaMode _essentia_mode    = _EssentiaMode.disabled;
+  /// The audio source currently playing for the sleeve, or null. The UI listens
+  /// to this rather than owning a second playback flag.
+  final ValueNotifier<String?> active_preview_key = ValueNotifier<String?>(null);
+  String? _active_preview_key;
+  bool    _preview_playing       = false;
+  bool    _native_local_playing  = false;
+  bool    _cleanser_playing      = false;
+  Timer?  _native_stop_timer;
+  int     _playback_generation   = 0;
+  bool    _preview_session_active = false;
+  _EssentiaMode _essentia_mode   = _EssentiaMode.disabled;
+
+  /// A preview is foreground media: use the playback category (and duck other
+  /// apps) while it runs, then return to the app's ambient mixing session.
+  /// This makes the demo audible even with the ring switch off, while the ear
+  /// bath keeps its original mix-with-the-room behaviour.
+  static const _preview_session = AudioSessionConfiguration(
+    avAudioSessionCategory: AVAudioSessionCategory.playback,
+    avAudioSessionCategoryOptions: AVAudioSessionCategoryOptions.duckOthers,
+    avAudioSessionMode: AVAudioSessionMode.defaultMode,
+    androidAudioAttributes: AndroidAudioAttributes(
+      contentType: AndroidAudioContentType.music,
+      usage: AndroidAudioUsage.media,
+    ),
+    androidAudioFocusGainType: AndroidAudioFocusGainType.gainTransientMayDuck,
+  );
+  static const _ambient_session = AudioSessionConfiguration(
+    avAudioSessionCategory: AVAudioSessionCategory.ambient,
+    avAudioSessionCategoryOptions: AVAudioSessionCategoryOptions.mixWithOthers,
+    avAudioSessionMode: AVAudioSessionMode.defaultMode,
+    androidAudioAttributes: AndroidAudioAttributes(
+      contentType: AndroidAudioContentType.music,
+      usage: AndroidAudioUsage.media,
+    ),
+    androidAudioFocusGainType: AndroidAudioFocusGainType.gainTransientMayDuck,
+  );
+
+  Future<void> _activate_preview_session() async {
+    if (_preview_session_active) return;
+    try {
+      final session = await AudioSession.instance;
+      await session.configure(_preview_session);
+      _preview_session_active = true;
+    } catch (error) {
+      debugPrint('Preview audio session failed: $error');
+    }
+  }
+
+  Future<void> _restore_ambient_session() async {
+    if (!_preview_session_active) return;
+    _preview_session_active = false;
+    try {
+      final session = await AudioSession.instance;
+      await session.configure(_ambient_session);
+    } catch (error) {
+      debugPrint('Ambient audio session restore failed: $error');
+    }
+  }
+
+  /// A stable identity for the audio source behind a song. Network previews
+  /// are keyed by URL; local Apple Music items by their persistent ID.
+  static String preview_key_for(SongModel song) {
+    final url = song.preview_url;
+    if (url != null && url.isNotEmpty) return 'url:$url';
+    final id = song.apple_music_id ?? song.spotify_id;
+    return 'local:$id';
+  }
+
+  /// Only downloaded Apple items with the local-art marker use the native
+  /// media-library player. A MusicKit UUID (network art) must stay on previews.
+  static bool is_local_apple_song(SongModel song) =>
+      song.source_service == 'apple_music' &&
+      (song.album_art_url?.startsWith('mpmedia://') ?? false);
+
+  void _set_active_preview(String? key) {
+    _active_preview_key = key;
+    active_preview_key.value = key;
+  }
 
   // ── Init ──────────────────────────────────────────────────────────────────
 
@@ -57,63 +148,141 @@ class AudioAnalysisService {
   // ── Preview playback ──────────────────────────────────────────────────────
 
   Future<bool> play_preview(SongModel song) async {
-    if (song.preview_url == null || song.preview_url!.isEmpty) return false;
+    await stop_preview();
+    final generation = ++_playback_generation;
+    final key = preview_key_for(song);
+    await _activate_preview_session();
+
+    final url = song.preview_url;
+    if (url != null && url.isNotEmpty) {
+      final started = await _play_network_preview(url, key, generation);
+      if (started) return true;
+      // A downloaded Apple item can still have a stale network URL; fall
+      // through to the local media player rather than leaving the sleeve mute.
+    }
+    if (generation != _playback_generation) return false;
+
+    if (Platform.isIOS && is_local_apple_song(song)) {
+      final id = song.apple_music_id ?? song.spotify_id;
+      bool started = false;
+      try {
+        started = await AppleMusicService.instance.play_local(id);
+      } catch (error, stack) {
+        debugPrint('Local Apple preview failed: $error\n$stack');
+      }
+      if (generation != _playback_generation) {
+        if (started) await AppleMusicService.instance.stop_local();
+        return false;
+      }
+      if (!started) return _fail_preview(generation);
+      _native_local_playing = true;
+      _set_active_preview(key);
+      // The downloaded track has no 30s preview; cap the demo so it behaves
+      // like the streaming preview and never becomes an unbounded player.
+      _native_stop_timer?.cancel();
+      _native_stop_timer = Timer(const Duration(seconds: 30), () {
+        unawaited(stop_preview());
+      });
+      return true;
+    }
+    return _fail_preview(generation);
+  }
+
+  Future<bool> _fail_preview(int generation) async {
+    if (generation == _playback_generation) {
+      await _restore_ambient_session();
+    }
+    return false;
+  }
+
+  Future<bool> _play_network_preview(
+    String url,
+    String key,
+    int generation,
+  ) async {
     try {
-      await stop_preview();
-      await _preview_player.setUrl(song.preview_url!);
+      await _preview_player.setUrl(url);
+      if (generation != _playback_generation) {
+        await _preview_player.stop();
+        return false;
+      }
       _preview_playing = true;
+      _set_active_preview(key);
       // just_audio's play() future completes when playback stops, not when it
       // starts. Do not await it or the preview button stays in loading forever.
       unawaited(_preview_player.play().catchError((Object error, StackTrace stack) {
         _preview_playing = false;
+        if (_active_preview_key == key) _set_active_preview(null);
+        if (generation == _playback_generation && !_native_local_playing) {
+          unawaited(_restore_ambient_session());
+        }
         debugPrint('Preview playback error: $error\n$stack');
       }));
       return true;
     } catch (e) {
-      debugPrint('Preview playback error: $e');
       _preview_playing = false;
+      if (_active_preview_key == key) _set_active_preview(null);
+      debugPrint('Preview playback error: $e');
       return false;
     }
   }
-
 
   /// Plays a preview directly from a URL — used by the Discover tab
   /// where recommendations are RecSongModel, not SongModel.
   Future<bool> play_preview_url(String url) async {
     if (url.isEmpty) return false;
-    try {
-      await stop_preview();
-      await _preview_player.setUrl(url);
-      _preview_playing = true;
-      unawaited(_preview_player.play().catchError((Object error, StackTrace stack) {
-        _preview_playing = false;
-        debugPrint('Preview URL playback error: $error\n$stack');
-      }));
-      return true;
-    } catch (e) {
-      debugPrint('Preview URL playback error: $e');
-      _preview_playing = false;
-      return false;
-    }
+    await stop_preview();
+    final generation = ++_playback_generation;
+    await _activate_preview_session();
+    final started = await _play_network_preview(url, 'url:$url', generation);
+    if (!started) return _fail_preview(generation);
+    return true;
   }
 
   Future<void> stop_preview() async {
-    if (_preview_playing) {
-      await _preview_player.stop();
-      _preview_playing = false;
+    _playback_generation++;
+    _native_stop_timer?.cancel();
+    _native_stop_timer = null;
+    final had_network = _preview_playing;
+    final had_native = _native_local_playing;
+    _preview_playing = false;
+    _native_local_playing = false;
+    _set_active_preview(null);
+
+    if (had_network) {
+      try {
+        await _preview_player.stop();
+      } catch (error) {
+        debugPrint('Preview stop error: $error');
+      }
     }
+    if (had_native) {
+      try {
+        await AppleMusicService.instance.stop_local();
+      } catch (error) {
+        debugPrint('Local preview stop error: $error');
+      }
+    }
+    await _restore_ambient_session();
   }
 
   Future<void> pause_preview() async {
+    if (_native_local_playing) {
+      await AppleMusicService.instance.pause_local();
+      return;
+    }
     if (_preview_playing) await _preview_player.pause();
   }
 
   Future<void> resume_preview() async {
+    if (_native_local_playing) {
+      await AppleMusicService.instance.resume_local();
+      return;
+    }
     if (_preview_playing) await _preview_player.play();
   }
 
-  bool get is_preview_playing =>
-      _preview_playing && _preview_player.playing;
+  bool get is_preview_playing => _preview_playing || _native_local_playing;
 
   Stream<Duration>    get preview_position_stream => _preview_player.positionStream;
   Stream<PlayerState> get preview_state_stream    => _preview_player.playerStateStream;
@@ -122,6 +291,7 @@ class AudioAnalysisService {
 
   Future<void> play_cleanser() async {
     try {
+      await _restore_ambient_session();
       await _cleanser_player.setAsset('assets/audio/ear_bath_ambient.mp3');
       _cleanser_playing = true;
       unawaited(_cleanser_player.play().catchError((Object error, StackTrace stack) {
@@ -419,6 +589,7 @@ class AudioAnalysisService {
   // ── Dispose ───────────────────────────────────────────────────────────────
 
   Future<void> dispose() async {
+    await stop_preview();
     await _preview_player.dispose();
     await _cleanser_player.dispose();
   }

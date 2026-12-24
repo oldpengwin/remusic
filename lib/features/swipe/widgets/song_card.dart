@@ -10,6 +10,7 @@ import '../../../data/models/song_model.dart';
 import '../../../shared/widgets/artwork_image.dart';
 import '../../../shared/widgets/moments/moment_glyph.dart';
 import '../../../shared/widgets/remusic_page.dart';
+import '../../../shared/widgets/waveform_animation.dart';
 
 /// The sleeve. Always the dark listening surface, even in paper day mode.
 /// It fills a fixed 340×560 canvas supplied by the swipe stage so layouts never
@@ -132,6 +133,29 @@ class SongCard extends StatelessWidget {
                       initialActive: is_playing,
                       semanticLabel: is_playing ? 'Pause preview' : 'Play preview',
                       onTap: on_play_tap,
+                    ),
+                  ),
+                ),
+                // ReMusic's own listening cue: a compact, quiet wave on the
+                // sleeve. It only moves while the sleeve's audio is playing.
+                Positioned(
+                  left: 16,
+                  right: 16,
+                  bottom: 14,
+                  child: IgnorePointer(
+                    child: AnimatedOpacity(
+                      opacity: is_playing ? 0.95 : 0.32,
+                      duration: AppMotion.fast,
+                      curve: AppMotion.enter,
+                      child: WaveformAnimation(
+                        is_playing: is_playing,
+                        height: 24,
+                        bar_count: 15,
+                        bar_width: 2.5,
+                        bar_gap: 3,
+                        bar_min_h: 3,
+                        bar_max_h: 17,
+                      ),
                     ),
                   ),
                 ),

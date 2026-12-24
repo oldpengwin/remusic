@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -14,6 +16,7 @@ import '../../shared/widgets/moments/moment_glyph.dart';
 import '../../shared/widgets/remusic_button.dart';
 import '../../shared/widgets/remusic_page.dart';
 import '../../services/iap_service.dart';
+import '../swipe/swipe_view_model.dart';
 import 'settings_view_model.dart';
 import 'widgets/settings_row.dart';
 
@@ -55,6 +58,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               data: (state) => _SettingsContent(
                 state: state,
                 vm: ref.read(settings_view_model_provider.notifier),
+                on_autoplay_changed: (value) {
+                  final settings = ref.read(settings_view_model_provider.notifier);
+                  settings.set_autoplay(value);
+                  if (!ref.exists(swipe_view_model_provider)) return;
+                  final swipe = ref.read(swipe_view_model_provider.notifier);
+                  swipe.set_autoplay(value);
+                  if (!value) unawaited(swipe.stop_preview());
+                },
               ),
             ),
           ),
@@ -118,8 +129,13 @@ class _SettingsError extends StatelessWidget {
 class _SettingsContent extends StatelessWidget {
   final SettingsState state;
   final SettingsViewModel vm;
+  final ValueChanged<bool> on_autoplay_changed;
 
-  const _SettingsContent({required this.state, required this.vm});
+  const _SettingsContent({
+    required this.state,
+    required this.vm,
+    required this.on_autoplay_changed,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -197,6 +213,13 @@ class _SettingsContent extends StatelessWidget {
                 subtitle: AppStrings.settings_vibration_sub,
                 value: state.vibration_on,
                 on_changed: vm.set_vibration,
+              ),
+              SettingsToggleRow(
+                icon: Icons.graphic_eq_rounded,
+                title: AppStrings.settings_autoplay,
+                subtitle: AppStrings.settings_autoplay_sub,
+                value: state.autoplay_on,
+                on_changed: on_autoplay_changed,
               ),
               SettingsToggleRow(
                 icon: Icons.wifi_off_rounded,

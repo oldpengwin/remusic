@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -70,6 +71,14 @@ class _FakeConnect extends ConnectViewModel {
 }
 
 class _FakeSwipe extends SwipeViewModel {
+  final _active = ValueNotifier<String?>(null);
+  bool? last_autoplay;
+
+  @override
+  void set_autoplay(bool enabled) {
+    last_autoplay = enabled;
+  }
+
   @override
   Future<SwipeState> build() async => SwipeState(
         current_song: _song(),
@@ -77,6 +86,23 @@ class _FakeSwipe extends SwipeViewModel {
         is_loading: false,
         stack_exhausted: false,
       );
+
+  @override
+  ValueListenable<String?> get active_preview_key => _active;
+
+  @override
+  bool get is_preview_playing => _active.value != null;
+
+  @override
+  Future<bool> start_preview() async => false;
+
+  @override
+  Future<void> stop_preview() async {
+    _active.value = null;
+  }
+
+  @override
+  Future<void> refresh_autoplay_setting() async {}
 }
 
 class _FakeDiscover extends DiscoverViewModel {
@@ -376,7 +402,43 @@ void main() {
     expect(find.text('Settings'), findsOneWidget);
     expect(find.text('CONNECTED SERVICES'), findsOneWidget);
     expect(find.text('Motion lab'), findsNothing);
+    expect(find.text('Auto-play Previews'), findsOneWidget);
     expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('switching autoplay off updates a live Clear provider',
+      (tester) async {
+    final swipe = _FakeSwipe();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          settings_view_model_provider.overrideWith(_FakeSettings.new),
+          swipe_view_model_provider.overrideWith(() => swipe),
+        ],
+        child: MaterialApp(
+          theme: build_dark_theme(),
+          home: Stack(
+            children: [
+              Consumer(
+                builder: (context, ref, child) {
+                  ref.watch(swipe_view_model_provider);
+                  return const SizedBox.shrink();
+                },
+              ),
+              const SettingsScreen(),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 180));
+    await tester.ensureVisible(find.text('Auto-play Previews'));
+    await tester.pump();
+    await tester.tap(find.text('Auto-play Previews'));
+    await tester.pump();
+
+    expect(swipe.last_autoplay, isFalse);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

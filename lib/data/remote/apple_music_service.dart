@@ -156,6 +156,55 @@ class AppleMusicService {
     }
   }
 
+  /// Starts a downloaded media-library item by its MPMediaItem persistent ID.
+  /// Returns false when the item is missing or the native player refuses it.
+  Future<bool> play_local(String id) async {
+    if (!Platform.isIOS || id.isEmpty) return false;
+    try {
+      final result =
+          await _channel.invokeMethod<bool>('playLocal', {'id': id});
+      return result ?? false;
+    } on PlatformException catch (e) {
+      debugPrint('MusicKit play local error: ${e.message}');
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
+  Future<void> stop_local() async {
+    if (!Platform.isIOS) return;
+    try {
+      await _channel.invokeMethod('stopLocal');
+    } on PlatformException catch (e) {
+      debugPrint('MusicKit stop local error: ${e.message}');
+    } on MissingPluginException {
+      // The channel is absent in non-iOS runs and in some tests.
+    }
+  }
+
+  Future<void> pause_local() async {
+    if (!Platform.isIOS) return;
+    try {
+      await _channel.invokeMethod('pauseLocal');
+    } on PlatformException catch (e) {
+      debugPrint('MusicKit pause local error: ${e.message}');
+    } on MissingPluginException {
+      // The channel is absent in non-iOS runs and in some tests.
+    }
+  }
+
+  Future<void> resume_local() async {
+    if (!Platform.isIOS) return;
+    try {
+      await _channel.invokeMethod('resumeLocal');
+    } on PlatformException catch (e) {
+      debugPrint('MusicKit resume local error: ${e.message}');
+    } on MissingPluginException {
+      // The channel is absent in non-iOS runs and in some tests.
+    }
+  }
+
   // ── Model mapping ─────────────────────────────────────────────────────────
 
   // Maps the shared dictionary shape returned by both fetchLibrary and

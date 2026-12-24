@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/local/database_helper.dart';
@@ -158,6 +159,11 @@ class SwipeViewModel extends AsyncNotifier<SwipeState> {
       _refresh_pending = true;
       return;
     }
+    final previous = state.valueOrNull?.current_song?.spotify_id;
+    final next = _sort_service.current_song;
+    if (previous != next?.spotify_id) {
+      await _audio.stop_preview();
+    }
     state_update((s) => s.copy_with(
       current_song:   _sort_service.current_song,
       stack_exhausted:_sort_service.is_exhausted,
@@ -257,17 +263,54 @@ class SwipeViewModel extends AsyncNotifier<SwipeState> {
 
   // ── Preview playback ──────────────────────────────────────────────────────
 
+  /// The audio source currently playing. The sleeve listens to this; the
+  /// screen never keeps its own copy of the playback state.
+  ValueListenable<String?> get active_preview_key => _audio.active_preview_key;
+
+  bool get is_preview_playing => _audio.is_preview_playing;
+
+  /// Source identity for a song's preview. The screen uses it to join the
+  /// current sleeve to the audio that is actually playing.
+  static String preview_source_key_for(SongModel song) =>
+      AudioAnalysisService.preview_key_for(song);
+
+  /// Starts the current sleeve's preview without toggling it off. Used by the
+  /// automatic appearance path; the tap path still goes through toggle_preview.
+  Future<bool> start_preview() async {
+    final song = _sort_service.current_song;
+    if (song == null) return false;
+    final key = AudioAnalysisService.preview_key_for(song);
+    if (_audio.is_preview_playing && _audio.active_preview_key.value == key) {
+      return true;
+    }
+    return _audio.play_preview(song);
+  }
+
+  Future<void> stop_preview() => _audio.stop_preview();
+
+  /// Settings writes the flag to SQLite; the swipe provider is long-lived, so
+  /// returning from Settings re-reads it before deciding whether to autoplay.
+  Future<void> refresh_autoplay_setting() async {
+    final autoplay_setting =
+        await DatabaseHelper.read_state(AppStateKeys.autoplay_on);
+    final enabled = autoplay_setting != 'false';
+    final current = state.valueOrNull;
+    if (current == null || current.autoplay_enabled == enabled) return;
+    state_update((s) => s.copy_with(autoplay_enabled: enabled));
+  }
+
   Future<bool> toggle_preview() async {
     final song = _sort_service.current_song;
     if (song == null) return false;
 
-    if (_audio.is_preview_playing) {
+    final key = AudioAnalysisService.preview_key_for(song);
+    if (_audio.is_preview_playing && _audio.active_preview_key.value == key) {
       await _audio.stop_preview();
       return false;
-    } else {
-      final started = await _audio.play_preview(song);
-      return started;
     }
+    // If a recommendation preview is playing, switch to the sleeve instead of
+    // treating the tap as a pause of something else.
+    return _audio.play_preview(song);
   }
 
   // ── Toast management ──────────────────────────────────────────────────────

@@ -16,6 +16,8 @@ import Flutter
 //   addToPlaylist           → Bool
 //   playPreview             → void
 //   stopPreview             → void
+//   playLocal               → Bool — play a downloaded media-library item
+//   stopLocal / pauseLocal / resumeLocal → void — app-scoped library player
 //
 // iOS minimum deployment target: 15.0
 // MusicLibraryRequest and playlist mutation require iOS 16+. On iOS 15 the full
@@ -40,6 +42,7 @@ class MusicKitBridge: NSObject, FlutterPlugin {
   // MARK: - Private state
 
   private var previewPlayer: AVPlayer?
+  private var libraryPlayer: MPMusicPlayerController?
 
   // MARK: - Method dispatch
 
@@ -91,6 +94,22 @@ class MusicKitBridge: NSObject, FlutterPlugin {
 
     case "stopPreview":
       stopPreview(result: result)
+
+    case "playLocal":
+      guard
+        let args = call.arguments as? [String: Any],
+        let idString = args["id"] as? String
+      else { result(false); return }
+      playLocal(idString: idString, result: result)
+
+    case "stopLocal":
+      stopLocal(result: result)
+
+    case "pauseLocal":
+      pauseLocal(result: result)
+
+    case "resumeLocal":
+      resumeLocal(result: result)
 
     default:
       result(FlutterMethodNotImplemented)
@@ -330,6 +349,7 @@ class MusicKitBridge: NSObject, FlutterPlugin {
   // MARK: - Preview playback (AVPlayer)
 
   private func playPreview(url: URL, result: @escaping FlutterResult) {
+    stopLocalInternal()
     previewPlayer?.pause()
     previewPlayer = AVPlayer(url: url)
     previewPlayer?.play()
@@ -339,7 +359,60 @@ class MusicKitBridge: NSObject, FlutterPlugin {
   private func stopPreview(result: @escaping FlutterResult) {
     previewPlayer?.pause()
     previewPlayer = nil
+    stopLocalInternal()
     result(nil)
+  }
+
+  // MARK: - Downloaded-library playback
+  //
+  // Downloaded Apple Music items in MPMediaQuery carry no preview URL, and
+  // their protected assets cannot be handed to AVPlayer. MPMusicPlayerController
+  // plays the user's own downloaded media-library item with their Apple Music
+  // entitlement, inside this app, so the sleeve can autoplay on the offline path
+  // as well as the streaming preview path.
+
+  private func playLocal(idString: String, result: @escaping FlutterResult) {
+    guard let id = UInt64(idString) else { result(false); return }
+    stopLocalInternal()
+
+    let query = MPMediaQuery.songs()
+    query.addFilterPredicate(MPMediaPropertyPredicate(
+      value: NSNumber(value: id),
+      forProperty: MPMediaItemPropertyPersistentID,
+      comparisonType: .equalTo
+    ))
+    guard let item = query.items?.first else {
+      result(false)
+      return
+    }
+
+    let player = MPMusicPlayerController.applicationMusicPlayer
+    player.setQueue(with: MPMediaItemCollection(items: [item]))
+    libraryPlayer = player
+    player.play()
+    result(true)
+  }
+
+  private func stopLocalInternal() {
+    libraryPlayer?.stop()
+    libraryPlayer = nil
+  }
+
+  private func stopLocal(result: @escaping FlutterResult) {
+    stopLocalInternal()
+    result(nil)
+  }
+
+  private func pauseLocal(result: @escaping FlutterResult) {
+    guard let player = libraryPlayer else { result(false); return }
+    player.pause()
+    result(true)
+  }
+
+  private func resumeLocal(result: @escaping FlutterResult) {
+    guard let player = libraryPlayer else { result(false); return }
+    player.play()
+    result(true)
   }
 
   // MARK: - Helpers
