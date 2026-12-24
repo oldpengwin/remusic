@@ -17,11 +17,20 @@ void main() {
     );
   });
 
-  test("the iOS scene uses Flutter's default scene delegate", () {
+  test('the iOS scene forwards cold-start links to app_links', () {
     final plist = File('ios/Runner/Info.plist').readAsStringSync();
     expect(plist, contains('<key>UISceneDelegateClassName</key>'));
-    expect(plist, contains('<string>FlutterSceneDelegate</string>'));
-    expect(File('ios/Runner/SceneDelegate.swift').existsSync(), isFalse);
+    expect(plist, contains('<string>\$(PRODUCT_MODULE_NAME).SceneDelegate</string>'));
+    expect(
+      plist,
+      contains('<key>FlutterDeepLinkingEnabled</key>\n\t<false/>'),
+      reason: 'app_links owns the callback route; Flutter deep linking must stay off',
+    );
+
+    final sceneDelegate = File('ios/Runner/SceneDelegate.swift').readAsStringSync();
+    expect(sceneDelegate, contains('class SceneDelegate: FlutterSceneDelegate'));
+    expect(sceneDelegate, contains('AppLinks.shared.handleLink(url:'));
+    expect(sceneDelegate, contains('connectionOptions.urlContexts'));
   });
 
   test('the microphone purpose string explains the audio layer use', () {
