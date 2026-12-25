@@ -63,6 +63,7 @@ class _LastfmSetupFlowState extends ConsumerState<LastfmSetupFlow> {
       });
 
   Future<void> _verify_and_link() async {
+    if (_saving) return;
     final key = _key_ctrl.text.trim();
     final username = _username_ctrl.text.trim();
     if (key.isEmpty) {
