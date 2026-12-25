@@ -277,6 +277,18 @@ What the suite covers:
   the workflow now shuts the simulator down before the release build, and the
   whole run completed in 40m44s. App Store Connect reports `VALID`, both groups
   `IN_BETA_TESTING`, beta review `APPROVED`, and `autoNotifyEnabled` true.
+- Build `51823739171` (App Store Connect build
+  `1bfacae3-1c40-4f26-9e41-9eca51ce530f`) is the loading performance pass. The
+  full library walk is skipped inside a 15-minute cooldown (the newest saved
+  page still runs every launch; Connect/reconnect and retries force it), the
+  swipe stack refresh is O(N) and no longer re-appends decided rows, revision
+  bursts and library syncs are coalesced, and MusicKit warmup, audio-session
+  setup, the 28MB acoustic copy/feature prefetch, StoreKit and the ad SDK are
+  off the first-card path. The 128-test suite passed, the simulator gate ran
+  and passed, and release/archive/export/upload plus assignment and beta
+  submission completed in 40m40s. App Store Connect reports `VALID`, both
+  groups `IN_BETA_TESTING`, beta review `APPROVED`, and `autoNotifyEnabled`
+  true.
 - Codemagic is no longer part of the release path; its automatic triggers are
   disabled.
 
