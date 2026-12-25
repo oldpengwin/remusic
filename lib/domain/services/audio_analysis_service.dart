@@ -125,15 +125,26 @@ class AudioAnalysisService {
   Timer? _native_progress_timer;
   bool _native_poll_in_flight = false;
   bool _native_seen_playing = false;
+  bool _ear_bath_session_active = false;
   _EssentiaMode _essentia_mode   = _EssentiaMode.disabled;
 
-  /// A preview is foreground media: use the playback category (and duck other
-  /// apps) while it runs, then return to the app's ambient mixing session.
-  /// This makes the demo audible even with the ring switch off, while the ear
-  /// bath keeps its original mix-with-the-room behaviour.
+  /// Foreground media uses the playback category so it is audible with the
+  /// ring switch silent. The preview ducks other apps; the ear bath mixes with
+  /// them so it still feels like a room, but it no longer lands on the silent
+  /// ambient route (which made it inaudible on a muted phone).
   static const _preview_session = AudioSessionConfiguration(
     avAudioSessionCategory: AVAudioSessionCategory.playback,
     avAudioSessionCategoryOptions: AVAudioSessionCategoryOptions.duckOthers,
+    avAudioSessionMode: AVAudioSessionMode.defaultMode,
+    androidAudioAttributes: AndroidAudioAttributes(
+      contentType: AndroidAudioContentType.music,
+      usage: AndroidAudioUsage.media,
+    ),
+    androidAudioFocusGainType: AndroidAudioFocusGainType.gainTransientMayDuck,
+  );
+  static const _ear_bath_session = AudioSessionConfiguration(
+    avAudioSessionCategory: AVAudioSessionCategory.playback,
+    avAudioSessionCategoryOptions: AVAudioSessionCategoryOptions.mixWithOthers,
     avAudioSessionMode: AVAudioSessionMode.defaultMode,
     androidAudioAttributes: AndroidAudioAttributes(
       contentType: AndroidAudioContentType.music,
@@ -152,26 +163,43 @@ class AudioAnalysisService {
     androidAudioFocusGainType: AndroidAudioFocusGainType.gainTransientMayDuck,
   );
 
+  Future<void> _session_queue = Future<void>.value();
+
+  /// Serialise audio-session changes. A cold preview, an ear-bath start and a
+  /// previous screen's async restore can otherwise finish out of order and let
+  /// the stale ambient configuration silence the new playback.
+  Future<void> _configureSession(AudioSessionConfiguration config) {
+    final next = _session_queue.then((_) async {
+      try {
+        final session = await AudioSession.instance;
+        await session.configure(config);
+      } catch (error) {
+        debugPrint('Audio session configuration failed: $error');
+      }
+    });
+    _session_queue = next;
+    return next;
+  }
+
   Future<void> _activate_preview_session() async {
     if (_preview_session_active) return;
-    try {
-      final session = await AudioSession.instance;
-      await session.configure(_preview_session);
-      _preview_session_active = true;
-    } catch (error) {
-      debugPrint('Preview audio session failed: $error');
-    }
+    _preview_session_active = true;
+    _ear_bath_session_active = false;
+    await _configureSession(_preview_session);
+  }
+
+  Future<void> _activate_ear_bath_session() async {
+    if (_ear_bath_session_active) return;
+    _ear_bath_session_active = true;
+    _preview_session_active = false;
+    await _configureSession(_ear_bath_session);
   }
 
   Future<void> _restore_ambient_session() async {
-    if (!_preview_session_active) return;
+    if (!_preview_session_active && !_ear_bath_session_active) return;
     _preview_session_active = false;
-    try {
-      final session = await AudioSession.instance;
-      await session.configure(_ambient_session);
-    } catch (error) {
-      debugPrint('Ambient audio session restore failed: $error');
-    }
+    _ear_bath_session_active = false;
+    await _configureSession(_ambient_session);
   }
 
   /// A stable identity for the audio source behind a song. Network previews
@@ -530,8 +558,9 @@ class AudioAnalysisService {
   // ── Ear bath ──────────────────────────────────────────────────────────────
 
   Future<void> play_cleanser() async {
+    await stop_preview();
+    await _activate_ear_bath_session();
     try {
-      await _restore_ambient_session();
       await _cleanser_player.setAsset('assets/audio/ear_bath_ambient.mp3');
       _cleanser_playing = true;
       unawaited(_cleanser_player.play().catchError((Object error, StackTrace stack) {
@@ -541,6 +570,7 @@ class AudioAnalysisService {
     } catch (e) {
       debugPrint('Cleanser audio error: $e');
       _cleanser_playing = false;
+      await _restore_ambient_session();
     }
   }
 
@@ -549,6 +579,7 @@ class AudioAnalysisService {
       await _cleanser_player.stop();
       _cleanser_playing = false;
     }
+    await _restore_ambient_session();
   }
 
   bool get is_cleanser_playing =>

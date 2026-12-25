@@ -27,8 +27,24 @@ class AppRoutes {
   static const String privacy = '/privacy';
 }
 
+/// Set by main before the router is first read. Returning users skip the
+/// onboarding route entirely — including its loading screen — and land on the
+/// Clear player, which starts the current song itself.
+String remusic_initial_location = AppRoutes.onboarding;
+
+/// The cold-launch destination from the same source of truth as onboarding:
+/// a connected service or an existing library means the user is returning.
+String launch_location_for({
+  required bool spotify,
+  required bool apple,
+  required int libraryCount,
+}) =>
+    (spotify || apple || libraryCount > 0)
+        ? AppRoutes.swipe
+        : AppRoutes.onboarding;
+
 final app_router = GoRouter(
-  initialLocation: AppRoutes.onboarding,
+  initialLocation: remusic_initial_location,
   debugLogDiagnostics: false,
   routes: [
     GoRoute(

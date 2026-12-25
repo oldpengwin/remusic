@@ -6,8 +6,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'app.dart';
+import 'core/router/app_router.dart';
 import 'core/theme/app_theme.dart';
 import 'data/local/database_helper.dart';
+import 'data/local/song_dao.dart';
+import 'data/secure/keychain_service.dart';
 import 'domain/services/library_sync_service.dart';
 import 'services/ad_service.dart';
 import 'services/att_service.dart';
@@ -45,23 +48,25 @@ Future<void> _start() async {
     if (stored != null) startInDark = stored == 'true';
   });
 
-  // Paint the first frame before the optional SDKs warm up. Ads, StoreKit,
-  // notifications and the audio session must never hold the launch screen;
-  // each one reports its own failure through _boot.
-  runApp(
-    ProviderScope(
-      overrides: [
-        dark_mode_provider.overrideWith((ref) => startInDark),
-      ],
-      child: const _LibraryBootstrapper(child: RemusicApp()),
-    ),
-  );
+  // Returning users go straight to Clear. The router must know this before its
+  // first read, otherwise the onboarding loader paints for a frame and the
+  // cold-launch autoplay is delayed behind that route transition.
+  var launchLocation = AppRoutes.onboarding;
+  await _boot('launch destination', () async {
+    final spotify = await KeychainService.spotify_connected();
+    final apple = await KeychainService.apple_music_connected();
+    final library = await SongDao().count_available();
+    launchLocation = launch_location_for(
+      spotify: spotify,
+      apple: apple,
+      libraryCount: library,
+    );
+  });
+  remusic_initial_location = launchLocation;
 
-  // The offline feature database is optional on first frame. Copy it after
-  // the first frame so launch is not spent on a 28MB asset write; Discover
-  // waits for the same future if it is opened first.
-  unawaited(DatabaseHelper.ensure_acoustic_brainz());
-
+  // Configure the ambient session BEFORE the first frame. The previous order
+  // raced the Clear auto-play: it could switch the just-started playback
+  // session back to ambient (silent on the ring switch) on a cold launch.
   await _boot('audio session', () async {
     final session = await AudioSession.instance;
     await session.configure(const AudioSessionConfiguration(
@@ -75,6 +80,23 @@ Future<void> _start() async {
       androidAudioFocusGainType: AndroidAudioFocusGainType.gainTransientMayDuck,
     ));
   });
+
+  // Paint the first frame before the optional SDKs warm up. Ads, StoreKit and
+  // notifications must never hold the launch screen; each one reports its own
+  // failure through _boot.
+  runApp(
+    ProviderScope(
+      overrides: [
+        dark_mode_provider.overrideWith((ref) => startInDark),
+      ],
+      child: const _LibraryBootstrapper(child: RemusicApp()),
+    ),
+  );
+
+  // The offline feature database is optional on first frame. Copy it after
+  // the first frame so launch is not spent on a 28MB asset write; Discover
+  // waits for the same future if it is opened first.
+  unawaited(DatabaseHelper.ensure_acoustic_brainz());
 
   await _boot('notifications', NotificationService.init);
   await _boot('notification preference', () async {
