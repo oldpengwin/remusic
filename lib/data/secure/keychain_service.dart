@@ -33,6 +33,7 @@ class KeychainService {
   static const String _k_apple_music_token     = 'apple_music_token';
   static const String _k_lastfm_api_key        = 'lastfm_api_key';
   static const String _k_lastfm_session_key    = 'lastfm_session_key';
+  static const String _k_lastfm_username       = 'lastfm_username';
   static const String _k_is_premium            = 'is_premium';
 
   // ── Spotify ──────────────────────────────────────────────────────────────
@@ -107,10 +108,17 @@ class KeychainService {
   static Future<String?> get_lastfm_session_key() =>
       _storage.read(key: _k_lastfm_session_key);
 
+  static Future<void> save_lastfm_username(String username) =>
+      _storage.write(key: _k_lastfm_username, value: username);
+
+  static Future<String?> get_lastfm_username() =>
+      _storage.read(key: _k_lastfm_username);
+
   static Future<void> clear_lastfm() async {
     await Future.wait([
       _storage.delete(key: _k_lastfm_api_key),
       _storage.delete(key: _k_lastfm_session_key),
+      _storage.delete(key: _k_lastfm_username),
     ]);
   }
 
@@ -150,7 +158,11 @@ class KeychainService {
 
   static Future<bool> lastfm_connected() async {
     final key = await get_lastfm_api_key();
-    return key != null && key.isNotEmpty;
+    final username = await get_lastfm_username();
+    return key != null &&
+        key.isNotEmpty &&
+        username != null &&
+        username.isNotEmpty;
   }
 
   // ── Full clear (app reset / disconnect all) ───────────────────────────────

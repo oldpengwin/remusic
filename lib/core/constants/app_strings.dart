@@ -43,10 +43,10 @@ class AppStrings {
   static const String lastfm_step1_btn   = 'Open Last.fm API Page';
   static const String lastfm_step2_label = 'Create an API account — app name: ReMusic';
   static const String lastfm_step2_btn   = 'Done, I have my key';
-  static const String lastfm_step3_label = 'Paste your API key below';
+  static const String lastfm_step3_label = 'Enter your Last.fm username and API key';
   static const String lastfm_step3_hint  = 'e.g. a1b2c3d4e5f6…';
-  static const String lastfm_step3_btn   = 'Save & Activate';
-  static const String lastfm_step4_done  = 'Last.fm connected. Rate limiting handled automatically.';
+  static const String lastfm_step3_btn   = 'Verify & Link';
+  static const String lastfm_step4_done  = 'Last.fm is linked. Rate limiting is handled automatically.';
   static const String lastfm_api_url     = 'https://www.last.fm/api/account/create';
   static const String lastfm_empty_key   = 'Key cannot be empty';
 

@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../data/remote/spotify_api_service.dart';
 import '../../data/remote/apple_music_service.dart';
+import '../../data/remote/lastfm_api_service.dart';
 import '../../data/secure/keychain_service.dart';
 import '../../data/local/database_helper.dart';
 import '../../domain/repositories/song_repository.dart';
@@ -37,6 +38,7 @@ class ConnectState {
   final bool syncing;
   final bool sync_failed;
   final int cached_songs;
+  final String? lastfm_username;
   final String? sync_note;
   final String? error;
 
@@ -49,6 +51,7 @@ class ConnectState {
     this.syncing           = false,
     this.sync_failed       = false,
     this.cached_songs      = 0,
+    this.lastfm_username,
     this.sync_note,
     this.error,
   });
@@ -68,6 +71,8 @@ class ConnectState {
     bool?   syncing,
     bool?   sync_failed,
     int?    cached_songs,
+    String? lastfm_username,
+    bool    clear_lastfm_username = false,
     String? sync_note,
     bool    clear_sync_note = false,
     String? error,
@@ -81,6 +86,8 @@ class ConnectState {
         syncing:           syncing           ?? this.syncing,
         sync_failed:       sync_failed       ?? this.sync_failed,
         cached_songs:      cached_songs      ?? this.cached_songs,
+        lastfm_username:
+            clear_lastfm_username ? null : (lastfm_username ?? this.lastfm_username),
         sync_note:         clear_sync_note ? null : (sync_note ?? this.sync_note),
         error:             clear_error ? null : (error ?? this.error),
       );
@@ -125,12 +132,15 @@ class ConnectViewModel extends Notifier<ConnectState> {
   Future<void> _restore_connection_state() async {
     final status = await _song_repo.refresh_connection_status();
     final cached = await _song_repo.count_available();
+    final lastfmUsername = await KeychainService.get_lastfm_username();
     if (_disposed) return;
 
     state = state.copy_with(
       spotify_connected: status.spotify,
       apple_connected:   status.apple,
       lastfm_connected:  status.lastfm,
+      lastfm_username:   lastfmUsername,
+      clear_lastfm_username: lastfmUsername == null,
       cached_songs:      cached,
     );
 
@@ -226,29 +236,49 @@ class ConnectViewModel extends Notifier<ConnectState> {
 
   // ── Last.fm ───────────────────────────────────────────────────────────────
 
-  /// Validates and saves the user-provided Last.fm API key.
-  /// Called from LastfmSetupFlow widget on step 3.
-  Future<bool> save_lastfm_key(String api_key) async {
-    if (!KeychainService.validate_lastfm_key(api_key)) {
-      state = state.copy_with(
-        error: 'Invalid API key format. Last.fm keys are 32 hex characters.',
-      );
-      return false;
+  /// Verifies the API key and username against Last.fm before storing either.
+  /// The returned result lets the setup form show exactly which half failed
+  /// and display the canonical username once it is verified.
+  Future<LastfmVerification> save_lastfm_connection({
+    required String api_key,
+    required String username,
+  }) async {
+    final result = await LastfmApiService.instance.verify_connection(
+      api_key: api_key,
+      username: username,
+    );
+    if (!result.valid || result.username == null) {
+      state = state.copy_with(error: result.message);
+      return result;
     }
 
+    final verified = result.username!;
     await KeychainService.save_lastfm_api_key(api_key.trim());
+    await KeychainService.save_lastfm_username(verified);
     await DatabaseHelper.write_state(AppStateKeys.lastfm_connected, 'true');
-    state = state.copy_with(
-      lastfm_connected: true,
-      clear_error:      true,
-    );
-    return true;
+    if (!_disposed) {
+      state = state.copy_with(
+        lastfm_connected: true,
+        lastfm_username:  verified,
+        clear_error:      true,
+      );
+    }
+    debugPrint('[lastfm] linked username: $verified');
+    return result;
   }
 
   Future<void> disconnect_lastfm() async {
     await _song_repo.disconnect_lastfm();
-    state = state.copy_with(lastfm_connected: false);
+    state = state.copy_with(
+      lastfm_connected: false,
+      clear_lastfm_username: true,
+    );
   }
+
+  /// Called when Connect opens. The provider is long-lived, so a disconnect
+  /// made from Settings must not leave this screen showing a stale Connected
+  /// card that cannot be tapped to reconnect.
+  Future<void> refresh_connections() => _restore_connection_state();
 
   // ── Deep link handler ─────────────────────────────────────────────────────
 

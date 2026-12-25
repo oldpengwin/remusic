@@ -7,6 +7,7 @@ import '../../../core/constants/app_strings.dart';
 import '../../../core/constants/app_text_styles.dart';
 import '../../../core/motion/ui_moment.dart';
 import '../../../core/theme/app_tokens.dart';
+import '../../../data/secure/keychain_service.dart';
 import '../../../shared/widgets/moments/moment_glyph.dart';
 import '../../../shared/widgets/remusic_button.dart';
 import '../connect_view_model.dart';
@@ -14,50 +15,104 @@ import '../connect_view_model.dart';
 /// Three-step Last.fm key setup. Kept inline so the connection card never
 /// bounces the user out to another screen mid-flow.
 class LastfmSetupFlow extends ConsumerStatefulWidget {
-  const LastfmSetupFlow({super.key});
+  final VoidCallback? on_done;
+
+  /// Test seam: the production flow always starts at the API page step.
+  final int initial_step;
+
+  const LastfmSetupFlow({
+    super.key,
+    this.on_done,
+    this.initial_step = 0,
+  });
 
   @override
   ConsumerState<LastfmSetupFlow> createState() => _LastfmSetupFlowState();
 }
 
 class _LastfmSetupFlowState extends ConsumerState<LastfmSetupFlow> {
-  int _step = 0;
+  late int _step;
   bool _saving = false;
   String _key_error = '';
+  String _username_error = '';
+  String _verification_message = '';
+  bool _key_verified = false;
+  String _verified_username = '';
   final _key_ctrl = TextEditingController();
+  final _username_ctrl = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    _step = widget.initial_step.clamp(0, 3);
+  }
 
   @override
   void dispose() {
     _key_ctrl.dispose();
+    _username_ctrl.dispose();
     super.dispose();
   }
 
   void _next_step(int step) => setState(() {
         _step = step;
         _key_error = '';
+        _username_error = '';
+        _verification_message = '';
+        _key_verified = false;
       });
 
-  Future<void> _save_key() async {
+  Future<void> _verify_and_link() async {
     final key = _key_ctrl.text.trim();
+    final username = _username_ctrl.text.trim();
     if (key.isEmpty) {
       setState(() => _key_error = AppStrings.lastfm_empty_key);
+      return;
+    }
+    if (!KeychainService.validate_lastfm_key(key)) {
+      setState(() => _key_error =
+          'Last.fm API keys are 32 hex characters.');
+      return;
+    }
+    if (username.isEmpty) {
+      setState(() => _username_error = 'Enter your Last.fm username.');
       return;
     }
 
     setState(() {
       _saving = true;
       _key_error = '';
+      _username_error = '';
+      _verification_message = '';
+      _key_verified = false;
     });
-    final success = await ref
+    final result = await ref
         .read(connect_view_model_provider.notifier)
-        .save_lastfm_key(key);
+        .save_lastfm_connection(api_key: key, username: username);
     if (!mounted) return;
-    setState(() => _saving = false);
-    if (success) {
-      _next_step(3);
-    } else {
-      setState(() => _key_error = 'Invalid key format. Last.fm keys are 32 hex characters.');
-    }
+    setState(() {
+      _saving = false;
+      if (result.valid && result.username != null) {
+        _verified_username = result.username!;
+        _verification_message = result.message;
+      } else {
+        _key_verified = result.key_valid;
+        if (!result.key_valid) {
+          _key_error = result.message;
+        } else {
+          _key_error = '';
+        }
+        if (result.key_valid && !result.username_valid) {
+          _username_error = result.message;
+        }
+        _verification_message = result.key_valid
+            ? 'API key valid. ${result.username_valid ? '' : result.message}'.trim()
+            : result.message;
+      }
+    });
+    if (!result.valid) return;
+    debugPrint('[lastfm] verified username: $_verified_username');
+    _next_step(3);
   }
 
   @override
@@ -124,44 +179,99 @@ class _LastfmSetupFlowState extends ConsumerState<LastfmSetupFlow> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               TextField(
-                controller: _key_ctrl,
+                controller: _username_ctrl,
                 autofocus: true,
+                textInputAction: TextInputAction.next,
+                style: AppTextStyles.body(context).copyWith(color: AppColors.ink(context)),
+                decoration: InputDecoration(
+                  labelText: 'Last.fm username',
+                  hintText: 'e.g. your-lastfm-name',
+                  errorText: _username_error.isNotEmpty ? _username_error : null,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              TextField(
+                controller: _key_ctrl,
                 textInputAction: TextInputAction.done,
                 style: AppTextStyles.body(context).copyWith(color: AppColors.ink(context)),
                 decoration: InputDecoration(
+                  labelText: 'Last.fm API key',
                   hintText: AppStrings.lastfm_step3_hint,
                   errorText: _key_error.isNotEmpty ? _key_error : null,
                 ),
-                onSubmitted: (_) => _save_key(),
+                onSubmitted: (_) => _verify_and_link(),
               ),
+              if (_verification_message.isNotEmpty) ...[
+                const SizedBox(height: AppSpacing.sm),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      _key_verified
+                          ? Icons.check_circle_rounded
+                          : Icons.info_outline_rounded,
+                      size: 16,
+                      color: _key_verified
+                          ? AppColors.positive(context)
+                          : AppColors.warning(context),
+                    ),
+                    const SizedBox(width: AppSpacing.xs),
+                    Expanded(
+                      child: Text(
+                        _verification_message,
+                        style: AppTextStyles.body_small(context).copyWith(
+                          color: _key_verified
+                              ? AppColors.positive(context)
+                              : AppColors.warning(context),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
               const SizedBox(height: AppSpacing.sm),
               RemusicButton(
                 label: AppStrings.lastfm_step3_btn,
-                leading_icon: Icons.check_rounded,
+                leading_icon: Icons.verified_rounded,
                 loading: _saving,
-                onTap: _saving ? null : _save_key,
+                onTap: _saving ? null : _verify_and_link,
               ),
             ],
           ),
         );
       case 3:
-        return Row(
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            MomentGlyph(
-              moment: UiMoment.checkbox,
-              size: 24,
-              color: AppColors.accent(context),
-              active: true,
-              initialActive: true,
-              interactive: false,
+            Row(
+              children: [
+                MomentGlyph(
+                  moment: UiMoment.checkbox,
+                  size: 24,
+                  color: AppColors.accent(context),
+                  active: true,
+                  initialActive: true,
+                  interactive: false,
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: Text(
+                    'API key valid. Username verified: @$_verified_username.\n'
+                    '${AppStrings.lastfm_step4_done}',
+                    style: AppTextStyles.body(context),
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(width: AppSpacing.sm),
-            Expanded(
-              child: Text(
-                AppStrings.lastfm_step4_done,
-                style: AppTextStyles.body(context),
+            if (widget.on_done != null) ...[
+              const SizedBox(height: AppSpacing.sm),
+              RemusicButton(
+                label: 'Done',
+                leading_icon: Icons.arrow_forward_rounded,
+                variant: ButtonVariant.ghost,
+                onTap: widget.on_done!,
               ),
-            ),
+            ],
           ],
         );
       default:

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -30,6 +32,17 @@ class ConnectScreen extends ConsumerStatefulWidget {
 class _ConnectScreenState extends ConsumerState<ConnectScreen> {
   OAuthService? _pending_oauth;
   bool _lastfm_expanded = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      unawaited(
+        ref.read(connect_view_model_provider.notifier).refresh_connections(),
+      );
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -138,8 +151,11 @@ class _ConnectScreenState extends ConsumerState<ConnectScreen> {
                               color: Color(0xFFD51007),
                             ),
                             name: 'Last.fm',
-                            subtitle:
-                                'Discovery and scrobble context (optional)',
+                            subtitle: state.lastfm_connected
+                                ? (state.lastfm_username == null
+                                    ? 'Connected for discovery'
+                                    : 'Linked as @${state.lastfm_username}')
+                                : 'Discovery and scrobble context (optional)',
                             connected: state.lastfm_connected,
                             on_tap: state.lastfm_connected
                                 ? null
@@ -173,10 +189,14 @@ class _ConnectScreenState extends ConsumerState<ConnectScreen> {
                         duration: AppMotion.emphasized,
                         curve: AppMotion.enter,
                         alignment: Alignment.topCenter,
-                        child: _lastfm_expanded && !state.lastfm_connected
+                        child: _lastfm_expanded
                             ? Padding(
                                 padding: const EdgeInsets.only(top: AppSpacing.sm),
-                                child: const LastfmSetupFlow(),
+                                child: LastfmSetupFlow(
+                                  on_done: () => setState(
+                                    () => _lastfm_expanded = false,
+                                  ),
+                                ),
                               )
                             : const SizedBox.shrink(),
                       ),

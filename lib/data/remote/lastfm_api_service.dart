@@ -32,6 +32,22 @@ import '../models/rec_song_model.dart';
 //   only for getMobileSession using the standard Last.fm shared secret
 //   approach where the user provides both API key and secret.
 
+class LastfmVerification {
+  final bool key_valid;
+  final bool username_valid;
+  final String? username;
+  final String message;
+
+  const LastfmVerification({
+    required this.key_valid,
+    required this.username_valid,
+    required this.message,
+    this.username,
+  });
+
+  bool get valid => key_valid && username_valid;
+}
+
 class LastfmApiService {
   LastfmApiService._();
   static final LastfmApiService instance = LastfmApiService._();
@@ -48,6 +64,119 @@ class LastfmApiService {
 
   Future<String?> _api_key() => KeychainService.get_lastfm_api_key();
   Future<String?> _session_key() => KeychainService.get_lastfm_session_key();
+
+  // ── API key and username verification ─────────────────────────────────────
+
+  /// Checks the user-supplied key and username against Last.fm before anything
+  /// is stored. The same response tells us which half failed: an invalid key
+  /// returns error 10, an unknown username returns error 6.
+  Future<LastfmVerification> verify_connection({
+    required String api_key,
+    required String username,
+  }) async {
+    final key = api_key.trim();
+    final user = username.trim();
+    if (!KeychainService.validate_lastfm_key(key)) {
+      return const LastfmVerification(
+        key_valid: false,
+        username_valid: false,
+        message: 'Last.fm API keys are 32 hex characters.',
+      );
+    }
+    if (user.isEmpty) {
+      return const LastfmVerification(
+        key_valid: true,
+        username_valid: false,
+        message: 'Enter your Last.fm username.',
+      );
+    }
+
+    try {
+      final response = await _dio.get(_base_url, queryParameters: {
+        'method':  'user.getInfo',
+        'user':    user,
+        'api_key': key,
+        'format':  _format,
+      });
+      final data = response.data;
+      if (data is Map<String, dynamic>) {
+        return parse_verification(data);
+      }
+      return const LastfmVerification(
+        key_valid: false,
+        username_valid: false,
+        message: 'Last.fm returned an unexpected response.',
+      );
+    } on DioException catch (e) {
+      debugPrint('Last.fm verify error: ${e.type}');
+      return const LastfmVerification(
+        key_valid: false,
+        username_valid: false,
+        message: 'Could not reach Last.fm. Check the connection and try again.',
+      );
+    }
+  }
+
+  /// Last.fm returns HTTP 200 with an error object for bad credentials.
+  /// Remote messages are deliberately not shown: only our fixed labels leave
+  /// this boundary.
+  static LastfmVerification parse_verification(Map<String, dynamic> data) {
+    final rawError = data['error'];
+    final error = rawError == null ? null : int.tryParse('$rawError');
+    if (error == 10) {
+      return const LastfmVerification(
+        key_valid: false,
+        username_valid: false,
+        message: 'Last.fm rejected this API key.',
+      );
+    }
+    if (error == 6 || error == 7) {
+      return LastfmVerification(
+        key_valid: true,
+        username_valid: false,
+        message: error == 7
+            ? 'That Last.fm username was not found.'
+            : 'Last.fm rejected the username parameters.',
+      );
+    }
+    if (error == 26) {
+      return const LastfmVerification(
+        key_valid: false,
+        username_valid: false,
+        message: 'This Last.fm API key is suspended.',
+      );
+    }
+    if (error == 29) {
+      return const LastfmVerification(
+        key_valid: false,
+        username_valid: false,
+        message: 'Last.fm is rate limiting us. Try again in a few minutes.',
+      );
+    }
+    if (error != null) {
+      return const LastfmVerification(
+        key_valid: false,
+        username_valid: false,
+        message: 'Last.fm rejected the API key or username.',
+      );
+    }
+
+    final user = data['user'];
+    final name = user is Map ? user['name']?.toString().trim() : null;
+    if (name == null || name.isEmpty) {
+      return const LastfmVerification(
+        key_valid: true,
+        username_valid: false,
+        message: 'Last.fm did not return a username for that profile.',
+      );
+    }
+    return LastfmVerification(
+      key_valid: true,
+      username_valid: true,
+      username: name,
+      message: 'Verified @$name.',
+    );
+  }
 
   // ── Mobile session auth ────────────────────────────────────────────────────
 
