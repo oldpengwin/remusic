@@ -164,6 +164,11 @@ jobs:
           fi
           echo "ReMusic launched, stayed running and opened its library"
 
+      - name: Shut down the simulator before the release build
+        if: ${{ !inputs.skip_simulator }}
+        run: |
+          xcrun simctl shutdown all || true
+
       - name: Put the App Store Connect API key where altool looks for it
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
@@ -349,7 +354,7 @@ jobs:
             --key-id "$ASC_KEY_ID" \
             --issuer "$ASC_ISSUER_ID" \
             --key-path "$HOME/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8" \
-            --what "ReMusic update: cold launch now goes straight to Clear and starts the current song automatically. Auto-play continues when you swipe to another song and when you return to Clear. The ear bath now plays through the foreground audio route, so it is audible even with the ring switch silent. Last.fm setup now verifies the API key and username against Last.fm and shows the linked username in Connect and Settings. Disconnecting a service asks for confirmation, and a disconnected Apple Music card now has a clear Connect action. Full tracks, the draggable duration bar and first-songs loading are unchanged."
+            --what "ReMusic update: the first sleeve now retries its first cover and first play on a cold start, so it loads and starts like the rest. Cold launch goes straight to Clear with auto-play, the ear bath uses the foreground audio route, Last.fm verifies the API key and username and shows the linked username, and service disconnects ask for confirmation. Full tracks, the draggable duration bar and first-songs loading are unchanged."
           python3 tools/assign_build.py \
             --app 6850462641 \
             --build "$BUILD_NUMBER" \
@@ -357,7 +362,7 @@ jobs:
             --key-id "$ASC_KEY_ID" \
             --issuer "$ASC_ISSUER_ID" \
             --key-path "$HOME/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8" \
-            --what "ReMusic update: cold launch now goes straight to Clear and starts the current song automatically. Auto-play continues when you swipe to another song and when you return to Clear. The ear bath now plays through the foreground audio route, so it is audible even with the ring switch silent. Last.fm setup now verifies the API key and username against Last.fm and shows the linked username in Connect and Settings. Disconnecting a service asks for confirmation, and a disconnected Apple Music card now has a clear Connect action. Full tracks, the draggable duration bar and first-songs loading are unchanged."
+            --what "ReMusic update: the first sleeve now retries its first cover and first play on a cold start, so it loads and starts like the rest. Cold launch goes straight to Clear with auto-play, the ear bath uses the foreground audio route, Last.fm verifies the API key and username and shows the linked username, and service disconnects ask for confirmation. Full tracks, the draggable duration bar and first-songs loading are unchanged."
 
       - name: Submit the build for TestFlight beta review
         if: ${{ github.event_name == 'push' || inputs.dry_run == false }}

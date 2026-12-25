@@ -7,7 +7,7 @@ Run on 21–24 December 2026 on the Windows build host.
 | check | command | result |
 |---|---|---|
 | static analysis | `flutter analyze --no-fatal-infos` | **No issues found** |
-| unit + widget suite | `flutter test --reporter compact` | **121 passed** |
+| unit + widget suite | `flutter test --reporter compact` | **123 passed** |
 | iOS simulator launch and library open | `flutter build ios --simulator --debug`; `xcrun simctl launch`; assert the process stays alive and its log contains `[startup] library ready` | **required before archive; both the launch crash and the boot-retry screen were reproduced in the Simulator** |
 | scene delegate | `flutter test test/config/ios_orientation_test.dart` | **uses the framework `FlutterSceneDelegate`; no custom scene class** |
 | tablet and split-view layouts | `flutter test test/widget/screens_smoke_test.dart` | **all pages at 320, 507, 744, 834, 1024, 1194 and 1366 logical px; 1.3× text; no overflow** |
@@ -59,7 +59,9 @@ What the suite covers:
   errors 6/7 (username), suspended keys and malformed entry, and the setup
   widget shows the verified username before linking ends;
 - a service disconnect opens a confirmation dialog, and a disconnected service
-  card reads Connect and is tappable.
+  card reads Connect and is tappable;
+- a cold first artwork lookup and a cold first preview that fail once are both
+  retried, so the entry card does not remain the only blank/silent card.
 
 ## Distribution
 
