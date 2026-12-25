@@ -38,15 +38,20 @@ class PrioritySortService {
   /// Restores persisted session state (total decisions, deleted count, etc.).
   /// Call once when the swipe screen is first shown.
   Future<void> init() async {
-    // Restore session state from DB
-    _session = await _decision_dao.load_session_state();
+    // Restore state, build the stack and load decided ids together. They are
+    // independent reads; waiting for each in turn added three DB round trips
+    // before the first sleeve could paint.
+    final sessionFuture = _decision_dao.load_session_state();
+    final stackFuture = _song_dao.fetch_swipe_stack();
+    final decidedFuture = _decision_dao.decided_ids();
 
-    // Fetch sorted stack from DAO
-    // DAO handles priority sort and protection filtering in SQL
-    _stack = await _song_dao.fetch_swipe_stack();
-
-    // Find resume position — skip songs already decided in this or previous sessions
-    _current_idx = await _find_resume_index();
+    _session = await sessionFuture;
+    _stack = await stackFuture;
+    final decided = await decidedFuture;
+    final index = _stack.indexWhere(
+      (song) => !decided.contains(song.spotify_id),
+    );
+    _current_idx = index < 0 ? _stack.length : index;
   }
 
   /// Refreshes the stack without resetting session state.
@@ -65,8 +70,15 @@ class PrioritySortService {
       final merged_remaining = remaining
           .map((song) => refreshed[song.spotify_id] ?? song)
           .toList();
+      // O(1) membership. The old `remaining.any` made every background sync
+      // O(library²), and it also re-appended already-decided kept songs that
+      // were sitting behind the current card. Only genuinely new ids belong
+      // after the remaining stack.
+      final existingIds = <String>{
+        for (final song in _stack) song.spotify_id,
+      };
       final new_songs = new_stack
-          .where((s) => !remaining.any((r) => r.spotify_id == s.spotify_id))
+          .where((s) => !existingIds.contains(s.spotify_id))
           .toList();
       _stack = [
         ..._stack.sublist(0, _current_idx),
@@ -214,11 +226,4 @@ class PrioritySortService {
 
   // ── Helpers ───────────────────────────────────────────────────────────────
 
-  Future<int> _find_resume_index() async {
-    final decided = await _decision_dao.decided_ids();
-    final index = _stack.indexWhere(
-      (song) => !decided.contains(song.spotify_id),
-    );
-    return index < 0 ? _stack.length : index;
-  }
 }
