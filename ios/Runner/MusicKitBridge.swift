@@ -472,7 +472,7 @@ class MusicKitBridge: NSObject, FlutterPlugin {
 
   // MARK: - Playback state and seeking
 
-  private func musicKitStatusName(_ status: MusicPlayer.PlaybackStatus) -> String {
+  private func musicKitStatusName(_ status: MusicKit.MusicPlayer.PlaybackStatus) -> String {
     switch status {
     case .playing: return "playing"
     case .paused: return "paused"
