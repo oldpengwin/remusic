@@ -21,6 +21,7 @@ class SettingsState {
   final bool   spotify_connected;
   final bool   apple_connected;
   final bool   lastfm_connected;
+  final String? lastfm_username;
   final bool   is_premium;
   final int    total_decisions;
 
@@ -33,6 +34,7 @@ class SettingsState {
     this.spotify_connected = false,
     this.apple_connected   = false,
     this.lastfm_connected  = false,
+    this.lastfm_username,
     this.is_premium        = false,
     this.total_decisions   = 0,
   });
@@ -48,6 +50,7 @@ class SettingsState {
     bool? spotify_connected,
     bool? apple_connected,
     bool? lastfm_connected,
+    String? lastfm_username,
     bool? is_premium,
     int?  total_decisions,
   }) => SettingsState(
@@ -59,6 +62,7 @@ class SettingsState {
         spotify_connected: spotify_connected ?? this.spotify_connected,
         apple_connected:   apple_connected   ?? this.apple_connected,
         lastfm_connected:  lastfm_connected  ?? this.lastfm_connected,
+        lastfm_username:   lastfm_username   ?? this.lastfm_username,
         is_premium:        is_premium        ?? this.is_premium,
         total_decisions:   total_decisions   ?? this.total_decisions,
       );
@@ -99,19 +103,21 @@ class SettingsViewModel extends AsyncNotifier<SettingsState> {
       KeychainService.spotify_connected(),
       KeychainService.apple_music_connected(),
       KeychainService.lastfm_connected(),
+      KeychainService.get_lastfm_username(),
     ]);
 
     final total = await read_int(AppStateKeys.total_decisions);
 
     return SettingsState(
-      notifications_on:  results[0],
-      vibration_on:      results[1],
-      autoplay_on:       results[2],
-      offline_mode:      results[3],
-      dark_mode:         results[4],
-      spotify_connected: results[5],
-      apple_connected:   results[6],
-      lastfm_connected:  results[7],
+      notifications_on:  results[0] as bool,
+      vibration_on:      results[1] as bool,
+      autoplay_on:       results[2] as bool,
+      offline_mode:      results[3] as bool,
+      dark_mode:         results[4] as bool,
+      spotify_connected: results[5] as bool,
+      apple_connected:   results[6] as bool,
+      lastfm_connected:  results[7] as bool,
+      lastfm_username:   results[8] as String?,
       is_premium:        IapService.instance.is_premium,
       total_decisions:   total,
     );

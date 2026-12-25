@@ -70,6 +70,9 @@ class _FakeOnboarding extends OnboardingViewModel {
 class _FakeConnect extends ConnectViewModel {
   @override
   ConnectState build() => const ConnectState(spotify_connected: true);
+
+  @override
+  Future<void> refresh_connections() async {}
 }
 
 class _FakeSwipe extends SwipeViewModel {
@@ -473,6 +476,25 @@ void main() {
     expect(find.text('Motion lab'), findsNothing);
     expect(find.text('Auto-play'), findsOneWidget);
     expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('a service disconnect asks for confirmation first',
+      (tester) async {
+    await _pump(tester, const SettingsScreen(), [
+      settings_view_model_provider.overrideWith(_FakeSettings.new),
+    ]);
+    await tester.ensureVisible(find.text('Disconnect').first);
+    await tester.pump();
+    await tester.tap(find.text('Disconnect').first);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+
+    expect(find.text('Disconnect Spotify?'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.text('Connected to your saved songs'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

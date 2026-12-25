@@ -137,6 +137,36 @@ class _SettingsContent extends StatelessWidget {
     required this.on_autoplay_changed,
   });
 
+  Future<void> _confirmDisconnect(
+    BuildContext context,
+    String service,
+    Future<void> Function() disconnect,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('Disconnect $service?'),
+        content: Text(
+          'Your songs stay on this device. You can reconnect $service '
+          'from Settings or the Connect screen.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Disconnect'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) {
+      await disconnect();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return SingleChildScrollView(
@@ -157,7 +187,11 @@ class _SettingsContent extends StatelessWidget {
                     ? AppStrings.settings_disconnect
                     : AppStrings.settings_connect_action,
                 on_tap: state.spotify_connected
-                    ? vm.disconnect_spotify
+                    ? () => _confirmDisconnect(
+                          context,
+                          'Spotify',
+                          vm.disconnect_spotify,
+                        )
                     : () => context.push(AppRoutes.connect),
                 action_color: state.spotify_connected
                     ? AppColors.inkMuted(context)
@@ -173,7 +207,11 @@ class _SettingsContent extends StatelessWidget {
                     ? AppStrings.settings_disconnect
                     : AppStrings.settings_connect_action,
                 on_tap: state.apple_connected
-                    ? vm.disconnect_apple
+                    ? () => _confirmDisconnect(
+                          context,
+                          'Apple Music',
+                          vm.disconnect_apple,
+                        )
                     : () => context.push(AppRoutes.connect),
                 action_color: state.apple_connected
                     ? AppColors.inkMuted(context)
@@ -183,13 +221,19 @@ class _SettingsContent extends StatelessWidget {
                 icon: Icons.radio_rounded,
                 title: AppStrings.lastfm_name,
                 subtitle: state.lastfm_connected
-                    ? 'Connected for discovery'
+                    ? (state.lastfm_username == null
+                        ? 'Connected for discovery'
+                        : 'Connected as @${state.lastfm_username}')
                     : 'Not connected',
                 action_label: state.lastfm_connected
                     ? AppStrings.settings_disconnect
                     : AppStrings.settings_connect_action,
                 on_tap: state.lastfm_connected
-                    ? vm.disconnect_lastfm
+                    ? () => _confirmDisconnect(
+                          context,
+                          'Last.fm',
+                          vm.disconnect_lastfm,
+                        )
                     : () => context.push(AppRoutes.connect),
                 action_color: state.lastfm_connected
                     ? AppColors.inkMuted(context)

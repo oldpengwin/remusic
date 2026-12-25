@@ -410,7 +410,12 @@ class SongRepository {
   Future<({bool spotify, bool apple, bool lastfm})>
       refresh_connection_status() async {
     var status = await get_connection_status();
-    if (!status.apple) {
+    // An explicit Disconnect must stick. MusicKit keeps its OS grant after we
+    // clear the app token, so adopting it unconditionally made "Disconnect"
+    // impossible to trust. Only adopt when we have never been told otherwise.
+    final savedApple = await DatabaseHelper.read_state(AppStateKeys.apple_connected);
+    final appleOptedOut = savedApple == 'false';
+    if (!status.apple && !appleOptedOut) {
       try {
         final auth = await _apple.get_authorisation_status();
         if (auth == AppleMusicAuthStatus.authorized) {

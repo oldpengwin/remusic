@@ -137,10 +137,21 @@ class _ServiceButtonState extends State<ServiceButton> {
                                 ),
                               ],
                             )
-                          : Icon(
-                              Icons.chevron_right_rounded,
+                          : Row(
                               key: const ValueKey('idle'),
-                              color: AppColors.inkMuted(context),
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  widget.connected ? 'Connected' : 'Connect',
+                                  style: AppTextStyles.label_small(context)
+                                      .copyWith(color: accent),
+                                ),
+                                const SizedBox(width: 2),
+                                Icon(
+                                  Icons.chevron_right_rounded,
+                                  color: AppColors.inkMuted(context),
+                                ),
+                              ],
                             ),
                     ),
                 ],
