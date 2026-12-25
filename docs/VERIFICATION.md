@@ -7,7 +7,7 @@ Run on 21–24 December 2026 on the Windows build host.
 | check | command | result |
 |---|---|---|
 | static analysis | `flutter analyze --no-fatal-infos` | **No issues found** |
-| unit + widget suite | `flutter test --reporter compact` | **104 passed** |
+| unit + widget suite | `flutter test --reporter compact` | **107 passed** |
 | iOS simulator launch and library open | `flutter build ios --simulator --debug`; `xcrun simctl launch`; assert the process stays alive and its log contains `[startup] library ready` | **required before archive; both the launch crash and the boot-retry screen were reproduced in the Simulator** |
 | scene delegate | `flutter test test/config/ios_orientation_test.dart` | **uses the framework `FlutterSceneDelegate`; no custom scene class** |
 | tablet and split-view layouts | `flutter test test/widget/screens_smoke_test.dart` | **all pages at 320, 507, 744, 834, 1024, 1194 and 1366 logical px; 1.3× text; no overflow** |
@@ -47,7 +47,11 @@ What the suite covers:
   fallback;
 - the Discover Mixes shelf and its History Shuffle fixture;
 - merged downloaded Apple rows stay eligible for the local player, while pure
-  MusicKit rows stay on the streaming path.
+  MusicKit rows stay on the streaming path;
+- the duration bar updates and scrubs, and dragging it does not swipe the
+  sleeve; a warming Clear screen is shown while the first account pages load;
+- the Connect gate still blocks with no cache and opens once the first songs
+  land.
 
 ## Distribution
 
@@ -200,6 +204,29 @@ What the suite covers:
   device artwork; the old device build showed the static placeholder because
   the account sync had been skipped. The orbit fallback remains for tracks whose
   art cannot resolve even through the catalog.
+- Build `51746856249` (App Store Connect build
+  `73b3ac59-6652-43b8-9fdd-d0f01acdb6b0`) is the shipped revision for full
+  playback, seek bars and first-songs early loading. It passed the 107-test
+  suite, the analyzer, the simulator gate on the preceding attempt of the same
+  app commit, the release build, archive and export; the final manual dispatch
+  skipped only the already-passed simulator step before upload, assignment and
+  beta review. App Store Connect reports `VALID`, both groups
+  `IN_BETA_TESTING`, beta review `APPROVED`, `autoNotifyEnabled` true and the
+  new What to Test note.
+  The sleeve and Mix sheet now expose MusicKit/local playhead state and a
+  draggable seek bar; MusicKit and downloaded copies play full tracks instead of
+  the old 30-second app timer, and Mixes advance on track completion. A Spotify
+  30-second preview remains only where no full source plays.
+  First Apple/Spotify library pages upsert and bump the revision immediately,
+  Connect unlocks as soon as those songs exist, and Clear shows a warming loader
+  instead of claiming an empty library while the full sync continues.
+  Release path notes: `macos-15` runner acquisition failed repeatedly, so the
+  build moved to `macos-15-intel`. That image's `brew install openssl@3` then
+  blocked the signing step; the workflow now uses an installed Homebrew OpenSSL
+  3 or macOS OpenSSL, no brew install. A unique concurrency group per run stops
+  a canceled/stuck runner from blocking the next build, and the job timeout is
+  180 minutes; the manual dispatch input `skip_simulator` is only used after
+  the same app commit has passed the simulator gate.
 - Codemagic is no longer part of the release path; its automatic triggers are
   disabled.
 
