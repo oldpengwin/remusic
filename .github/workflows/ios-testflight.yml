@@ -354,7 +354,7 @@ jobs:
             --key-id "$ASC_KEY_ID" \
             --issuer "$ASC_ISSUER_ID" \
             --key-path "$HOME/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8" \
-            --what "ReMusic update: the first sleeve now retries its first cover and first play on a cold start, so it loads and starts like the rest. Cold launch goes straight to Clear with auto-play, the ear bath uses the foreground audio route, Last.fm verifies the API key and username and shows the linked username, and service disconnects ask for confirmation. Full tracks, the draggable duration bar and first-songs loading are unchanged."
+            --what "ReMusic update: loading is faster. The first sleeve and cached library no longer wait on the background full library walk; that full walk is skipped for 15 minutes after a successful one (the newest saved page still runs every launch, and reconnect/retry forces it). The stack refresh no longer grows or goes quadratic, duplicate syncs share one in-flight pass, and the ad SDK, acoustic feature copy, MusicKit warmup and audio-session setup are off the launch path. The first-card artwork/play retry, cold-launch auto-play, ear bath, full tracks, seek bar and Last.fm verification are unchanged."
           python3 tools/assign_build.py \
             --app 6850462641 \
             --build "$BUILD_NUMBER" \
@@ -362,7 +362,7 @@ jobs:
             --key-id "$ASC_KEY_ID" \
             --issuer "$ASC_ISSUER_ID" \
             --key-path "$HOME/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8" \
-            --what "ReMusic update: the first sleeve now retries its first cover and first play on a cold start, so it loads and starts like the rest. Cold launch goes straight to Clear with auto-play, the ear bath uses the foreground audio route, Last.fm verifies the API key and username and shows the linked username, and service disconnects ask for confirmation. Full tracks, the draggable duration bar and first-songs loading are unchanged."
+            --what "ReMusic update: loading is faster. The first sleeve and cached library no longer wait on the background full library walk; that full walk is skipped for 15 minutes after a successful one (the newest saved page still runs every launch, and reconnect/retry forces it). The stack refresh no longer grows or goes quadratic, duplicate syncs share one in-flight pass, and the ad SDK, acoustic feature copy, MusicKit warmup and audio-session setup are off the launch path. The first-card artwork/play retry, cold-launch auto-play, ear bath, full tracks, seek bar and Last.fm verification are unchanged."
 
       - name: Submit the build for TestFlight beta review
         if: ${{ github.event_name == 'push' || inputs.dry_run == false }}

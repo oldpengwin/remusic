@@ -7,7 +7,7 @@ Run on 21–24 December 2026 on the Windows build host.
 | check | command | result |
 |---|---|---|
 | static analysis | `flutter analyze --no-fatal-infos` | **No issues found** |
-| unit + widget suite | `flutter test --reporter compact` | **123 passed** |
+| unit + widget suite | `flutter test --reporter compact` | **128 passed** |
 | iOS simulator launch and library open | `flutter build ios --simulator --debug`; `xcrun simctl launch`; assert the process stays alive and its log contains `[startup] library ready` | **required before archive; both the launch crash and the boot-retry screen were reproduced in the Simulator** |
 | scene delegate | `flutter test test/config/ios_orientation_test.dart` | **uses the framework `FlutterSceneDelegate`; no custom scene class** |
 | tablet and split-view layouts | `flutter test test/widget/screens_smoke_test.dart` | **all pages at 320, 507, 744, 834, 1024, 1194 and 1366 logical px; 1.3× text; no overflow** |
@@ -61,7 +61,15 @@ What the suite covers:
 - a service disconnect opens a confirmation dialog, and a disconnected service
   card reads Connect and is tappable;
 - a cold first artwork lookup and a cold first preview that fail once are both
-  retried, so the entry card does not remain the only blank/silent card.
+  retried, so the entry card does not remain the only blank/silent card;
+- a background stack refresh never re-appends a decided kept song and is O(N)
+  rather than O(N²);
+- the expensive full library walk is skipped inside a 15-minute cooldown while
+  the first saved page still runs, and explicit reconnect/retry forces it.
+- Local library benchmark on 3,000 songs (sqflite_common_ffi): upsert_all
+  unchanged at ~300ms, fetch_swipe_stack 27→25ms, sort init 28→21ms, stack
+  refresh 75→22ms. The O(N²) membership check and the decided-row re-append
+  are gone; the network full walk remains the dominant cost.
 
 ## Distribution
 
