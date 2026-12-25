@@ -47,8 +47,10 @@ permissions:
   contents: read
 
 concurrency:
-  group: remusic-ios-testflight-main
-  cancel-in-progress: false
+  # A unique group per run prevents one stuck runner from blocking later
+  # builds behind it. Each run already has a unique build number.
+  group: remusic-ios-testflight-${{ github.run_id }}
+  cancel-in-progress: true
 
 jobs:
   testflight:
