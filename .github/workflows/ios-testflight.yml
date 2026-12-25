@@ -176,20 +176,38 @@ jobs:
           PROFILE_REMUSIC: ${{ secrets.PROFILE_REMUSIC }}
         run: |
           set -euo pipefail
-          brew install openssl@3
+          # Prefer the image's OpenSSL 3 when it is already installed. Do not
+          # block the release on Homebrew updating/installing a formula: the
+          # system LibreSSL fallback can still make a legacy-importable p12,
+          # and the Intel runner previously sat in `brew install` for 40+
+          # minutes. Only use the -legacy flag when the binary supports it.
+          OPENSSL=""
+          if command -v brew >/dev/null 2>&1; then
+            BREW_OPENSSL="$(brew --prefix openssl@3 2>/dev/null)/bin/openssl"
+            if [ -x "$BREW_OPENSSL" ]; then
+              OPENSSL="$BREW_OPENSSL"
+            fi
+          fi
+          if [ -z "$OPENSSL" ]; then
+            OPENSSL=/usr/bin/openssl
+          fi
+          LEGACY=""
+          if "$OPENSSL" pkcs12 -help 2>&1 | grep -q -- "-legacy"; then
+            LEGACY="-legacy"
+          fi
+          echo "Using OpenSSL: $OPENSSL (legacy flag: ${LEGACY:-none})"
           mkdir -p /tmp/sign
           echo "$SIGNING_KEY"   | base64 --decode > /tmp/sign/key.pem
           echo "$SIGNING_CERT"  | base64 --decode > /tmp/sign/cert.pem
           echo "$SIGNING_CHAIN" | base64 --decode > /tmp/sign/chain.pem
           test -n "$P12_PASSWORD"
-          OPENSSL="$(brew --prefix openssl@3)/bin/openssl"
-          "$OPENSSL" pkcs12 -export -legacy \
+          "$OPENSSL" pkcs12 -export $LEGACY \
             -inkey /tmp/sign/key.pem \
             -in /tmp/sign/cert.pem \
             -certfile /tmp/sign/chain.pem \
             -out /tmp/sign/signing.p12 \
             -passout pass:"$P12_PASSWORD"
-          "$OPENSSL" pkcs12 -in /tmp/sign/signing.p12 -legacy \
+          "$OPENSSL" pkcs12 -in /tmp/sign/signing.p12 $LEGACY \
             -passin pass:"$P12_PASSWORD" -noout
           security create-keychain -p actions build.keychain
           security default-keychain -s build.keychain
