@@ -46,6 +46,8 @@ class MusicKitBridge: NSObject, FlutterPlugin {
 
   private var previewPlayer: AVPlayer?
   private var libraryPlayer: MPMusicPlayerController?
+  private enum ActiveEngine { case none, musicKit, local }
+  private var activeEngine: ActiveEngine = .none
 
   // MARK: - Method dispatch
 
@@ -65,6 +67,19 @@ class MusicKitBridge: NSObject, FlutterPlugin {
         result(FlutterError(
           code:    "IOS_VERSION",
           message: "Apple Music library sync requires iOS 16 or later. Spotify and downloaded-tracks sync still work.",
+          details: nil
+        ))
+      }
+
+    case "fetchLibraryPreview":
+      if #available(iOS 16.0, *) {
+        let args = call.arguments as? [String: Any]
+        let limit = args?["limit"] as? Int ?? 100
+        self.startFetchLibraryPreview(limit: limit, result: result)
+      } else {
+        result(FlutterError(
+          code:    "IOS_VERSION",
+          message: "Apple Music library sync requires iOS 16 or later.",
           details: nil
         ))
       }
@@ -137,6 +152,14 @@ class MusicKitBridge: NSObject, FlutterPlugin {
     case "resumeSong":
       resumeSong(result: result)
 
+    case "playbackState":
+      playbackState(result: result)
+
+    case "seekPlayback":
+      let args = call.arguments as? [String: Any]
+      let seconds = args?["seconds"] as? Double ?? 0
+      seekPlayback(seconds: seconds, result: result)
+
     default:
       result(FlutterMethodNotImplemented)
     }
@@ -154,6 +177,40 @@ class MusicKitBridge: NSObject, FlutterPlugin {
   // MusicLibraryRequest returns a MusicItemCollection whose nextBatch(limit:)
   // fetches subsequent pages. We drain that cursor into one collection and cap
   // the page count. Dart receives a flat array of all tracks.
+
+  @available(iOS 16.0, *)
+  private func startFetchLibraryPreview(limit: Int, result: @escaping FlutterResult) {
+    Task { await self.fetchLibraryPreview(limit: limit, result: result) }
+  }
+
+  @available(iOS 16.0, *)
+  private func fetchLibraryPreview(limit: Int, result: @escaping FlutterResult) async {
+    guard MusicAuthorization.currentStatus == .authorized else {
+      result(FlutterError(
+        code:    "UNAUTHORIZED",
+        message: "MusicKit not authorized",
+        details: nil
+      ))
+      return
+    }
+
+    do {
+      var request = MusicLibraryRequest<Song>()
+      request.limit = max(1, min(limit, 500))
+      // Recent plays are the most useful first page for the sleeve. The full
+      // paginated sync still fills the rest of the library afterwards.
+      request.sort(by: \.lastPlayedDate, ascending: false)
+      let response = try await request.response()
+      let mapped = response.items.map { mapSong($0) }
+      result(Array(mapped))
+    } catch {
+      result(FlutterError(
+        code:    "FETCH_FAILED",
+        message: error.localizedDescription,
+        details: nil
+      ))
+    }
+  }
 
   @available(iOS 16.0, *)
   private func startFetchLibrary(result: @escaping FlutterResult) {
@@ -380,6 +437,7 @@ class MusicKitBridge: NSObject, FlutterPlugin {
       do {
         ApplicationMusicPlayer.shared.queue = [song]
         try await ApplicationMusicPlayer.shared.play()
+        activeEngine = .musicKit
         result(true)
       } catch {
         result(false)
@@ -388,7 +446,10 @@ class MusicKitBridge: NSObject, FlutterPlugin {
   }
 
   private func stopSong(result: @escaping FlutterResult) {
-    ApplicationMusicPlayer.shared.stop()
+    if activeEngine == .musicKit {
+      ApplicationMusicPlayer.shared.stop()
+      activeEngine = .none
+    }
     result(nil)
   }
 
@@ -401,10 +462,88 @@ class MusicKitBridge: NSObject, FlutterPlugin {
     Task { @MainActor in
       do {
         try await ApplicationMusicPlayer.shared.play()
+        activeEngine = .musicKit
         result(true)
       } catch {
         result(false)
       }
+    }
+  }
+
+  // MARK: - Playback state and seeking
+
+  private func musicKitStatusName(_ status: MusicPlayer.PlaybackStatus) -> String {
+    switch status {
+    case .playing: return "playing"
+    case .paused: return "paused"
+    case .stopped: return "stopped"
+    case .interrupted: return "interrupted"
+    case .seekingForward: return "seekingForward"
+    case .seekingBackward: return "seekingBackward"
+    @unknown default: return "unknown"
+    }
+  }
+
+  private func localStatusName(_ state: MPMusicPlaybackState) -> String {
+    switch state {
+    case .playing: return "playing"
+    case .paused: return "paused"
+    case .stopped: return "stopped"
+    case .interrupted: return "interrupted"
+    case .seekingForward: return "seekingForward"
+    case .seekingBackward: return "seekingBackward"
+    @unknown default: return "unknown"
+    }
+  }
+
+  private func playbackState(result: @escaping FlutterResult) {
+    switch activeEngine {
+    case .musicKit:
+      let player = ApplicationMusicPlayer.shared
+      let rawTime = player.playbackTime
+      let position = rawTime.isFinite ? max(0, rawTime) : 0
+      let status = musicKitStatusName(player.state.playbackStatus)
+      result([
+        "engine": "musicKit",
+        "position": position,
+        "duration": 0.0,
+        "status": status,
+        "isPlaying": status == "playing",
+      ])
+    case .local:
+      let position = libraryPlayer?.currentPlaybackTime ?? 0
+      let duration = libraryPlayer?.nowPlayingItem?.playbackDuration ?? 0
+      let status = localStatusName(libraryPlayer?.playbackState ?? .stopped)
+      result([
+        "engine": "local",
+        "position": position.isFinite ? max(0, position) : 0,
+        "duration": duration.isFinite ? max(0, duration) : 0,
+        "status": status,
+        "isPlaying": status == "playing",
+      ])
+    case .none:
+      result([
+        "engine": "none",
+        "position": 0.0,
+        "duration": 0.0,
+        "status": "stopped",
+        "isPlaying": false,
+      ])
+    }
+  }
+
+  private func seekPlayback(seconds: Double, result: @escaping FlutterResult) {
+    let target = max(0, seconds.isFinite ? seconds : 0)
+    switch activeEngine {
+    case .musicKit:
+      ApplicationMusicPlayer.shared.playbackTime = target
+      result(true)
+    case .local:
+      guard let player = libraryPlayer else { result(false); return }
+      player.currentPlaybackTime = target
+      result(true)
+    case .none:
+      result(false)
     }
   }
 
@@ -518,12 +657,16 @@ class MusicKitBridge: NSObject, FlutterPlugin {
     player.setQueue(with: MPMediaItemCollection(items: [item]))
     libraryPlayer = player
     player.play()
+    activeEngine = .local
     result(true)
   }
 
   private func stopLocalInternal() {
     libraryPlayer?.stop()
     libraryPlayer = nil
+    if activeEngine == .local {
+      activeEngine = .none
+    }
   }
 
   private func stopLocal(result: @escaping FlutterResult) {

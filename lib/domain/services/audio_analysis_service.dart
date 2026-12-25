@@ -35,20 +35,61 @@ import '../../data/local/database_helper.dart';
 
 enum _EssentiaMode { disabled, wasm, ffi }
 
+class PlaybackProgress {
+  final Duration position;
+  final Duration duration;
+
+  const PlaybackProgress({
+    this.position = Duration.zero,
+    this.duration = Duration.zero,
+  });
+
+  double get fraction {
+    if (duration <= Duration.zero) return 0;
+    return (position.inMilliseconds / duration.inMilliseconds).clamp(0.0, 1.0);
+  }
+
+  PlaybackProgress copyWith({Duration? position, Duration? duration}) =>
+      PlaybackProgress(
+        position: position ?? this.position,
+        duration: duration ?? this.duration,
+      );
+}
+
 class AudioAnalysisService {
   AudioAnalysisService._() {
     // The network player owns a real completion event. Clear the shared key so
-    // the sleeve returns to its play state when a 30s preview ends.
+    // the sleeve returns to its play state when the track ends.
     _preview_player.playerStateStream.listen((state) {
       if (state.processingState != ProcessingState.completed) return;
-      // A local fallback may be playing behind a stale URL key; that player
-      // owns the key until its own 30s stop or an explicit stop.
+      // A native fallback may be playing behind a stale URL key; that player
+      // owns the key until its own completion or an explicit stop.
       if (_native_local_playing || _music_kit_playing) return;
+      final completedKey = _active_preview_key;
       _preview_playing = false;
-      if ((_active_preview_key ?? '').startsWith('url:')) {
+      if ((completedKey ?? '').startsWith('url:')) {
         _set_active_preview(null);
+        playback_progress.value = const PlaybackProgress();
+        if (completedKey != null) _playback_completed.add(completedKey);
       }
       unawaited(_restore_ambient_session());
+    });
+
+    _preview_player.positionStream.listen((position) {
+      if (!_preview_playing) return;
+      final duration = _preview_player.duration ?? _current_duration;
+      playback_progress.value = PlaybackProgress(
+        position: position,
+        duration: duration,
+      );
+    });
+
+    _preview_player.durationStream.listen((duration) {
+      if (!_preview_playing || duration == null) return;
+      _current_duration = duration;
+      playback_progress.value = playback_progress.value.copyWith(
+        duration: duration,
+      );
     });
   }
   static final AudioAnalysisService instance = AudioAnalysisService._();
@@ -65,9 +106,25 @@ class AudioAnalysisService {
   bool    _native_local_playing  = false;
   bool    _music_kit_playing     = false;
   bool    _cleanser_playing      = false;
-  Timer?  _native_stop_timer;
   int     _playback_generation   = 0;
   bool    _preview_session_active = false;
+
+  /// The sleeve's live playhead. One notifier serves the Clear card and the
+  /// Mix sheet; the source key stays on active_preview_key.
+  final ValueNotifier<PlaybackProgress> playback_progress =
+      ValueNotifier<PlaybackProgress>(const PlaybackProgress());
+
+  final StreamController<String?> _playback_completed =
+      StreamController<String?>.broadcast();
+
+  /// Emits the active source key when a track reaches its end. The Mix sheet
+  /// uses it to advance without an arbitrary 30-second timer.
+  Stream<String?> get playback_completed => _playback_completed.stream;
+
+  Duration _current_duration = Duration.zero;
+  Timer? _native_progress_timer;
+  bool _native_poll_in_flight = false;
+  bool _native_seen_playing = false;
   _EssentiaMode _essentia_mode   = _EssentiaMode.disabled;
 
   /// A preview is foreground media: use the playback category (and duck other
@@ -160,23 +217,17 @@ class AudioAnalysisService {
     final key = preview_key_for(song);
     await _activate_preview_session();
 
-    // Apple Music: play the full song through the user's MusicKit account.
-    // This is the path that makes the sleeve audible even when the track has
-    // no preview URL and its local asset is protected.
-    if (Platform.isIOS && song.source_service == 'apple_music') {
+    // Full playback first: the user's MusicKit account can carry Apple Music
+    // and most Spotify catalogue tracks. The sleeve no longer stops at an
+    // arbitrary 30 seconds.
+    if (Platform.isIOS) {
       if (await _start_music_kit(song, key, generation)) return true;
       if (generation != _playback_generation) return false;
     }
 
-    final url = song.preview_url;
-    if (url != null && url.isNotEmpty) {
-      final started = await _play_network_preview(url, key, generation);
-      if (started) return true;
-      // A downloaded Apple item can still have a stale network URL; fall
-      // through to the local media player rather than leaving the sleeve mute.
-    }
-    if (generation != _playback_generation) return false;
-
+    // A downloaded local copy is the next best full-length source. This sits
+    // before the 30-second network preview so a downloaded Apple track is not
+    // downgraded when the streaming account cannot play it.
     if (Platform.isIOS && is_local_apple_song(song)) {
       // For a merged row spotify_id remains the MPMedia persistent id while
       // apple_music_id is the MusicKit id; the local player needs the former.
@@ -185,30 +236,28 @@ class AudioAnalysisService {
       try {
         started = await AppleMusicService.instance.play_local(id);
       } catch (error, stack) {
-        debugPrint('Local Apple preview failed: $error\n$stack');
+        debugPrint('Local Apple playback failed: $error\n$stack');
       }
       if (generation != _playback_generation) {
         if (started) await AppleMusicService.instance.stop_local();
         return false;
       }
-      if (!started) return _fail_preview(generation);
-      _native_local_playing = true;
-      _set_active_preview(key);
-      // The downloaded track has no 30s preview; cap the demo so it behaves
-      // like the streaming preview and never becomes an unbounded player.
-      _native_stop_timer?.cancel();
-      _native_stop_timer = Timer(const Duration(seconds: 30), () {
-        unawaited(stop_preview());
-      });
-      return true;
+      if (started) {
+        _native_local_playing = true;
+        _set_active_preview(key);
+        _start_native_progress(
+          Duration(milliseconds: song.duration_ms ?? 0),
+        );
+        return true;
+      }
     }
 
-    // Spotify without a preview: fall back to the same song in Apple Music if
-    // the linked MusicKit account can play it. Failing that, the sleeve stays
-    // quiet rather than pretending.
-    if (Platform.isIOS && song.source_service != 'apple_music') {
-      if (await _start_music_kit(song, key, generation)) return true;
+    final url = song.preview_url;
+    if (url != null && url.isNotEmpty) {
+      final started = await _play_network_preview(url, key, generation);
+      if (started) return true;
     }
+    if (generation != _playback_generation) return false;
     return _fail_preview(generation);
   }
 
@@ -233,11 +282,119 @@ class AudioAnalysisService {
     if (!started) return false;
     _music_kit_playing = true;
     _set_active_preview(key);
-    _native_stop_timer?.cancel();
-    _native_stop_timer = Timer(const Duration(seconds: 30), () {
-      unawaited(stop_preview());
-    });
+    _start_native_progress(
+      Duration(milliseconds: song.duration_ms ?? 0),
+    );
     return true;
+  }
+
+  void _start_native_progress(Duration duration) {
+    _current_duration = duration;
+    _native_seen_playing = false;
+    _native_poll_in_flight = false;
+    playback_progress.value = PlaybackProgress(
+      position: Duration.zero,
+      duration: duration,
+    );
+    _native_progress_timer?.cancel();
+    _native_progress_timer = Timer.periodic(
+      const Duration(milliseconds: 400),
+      (_) => unawaited(_poll_native_state()),
+    );
+  }
+
+  Future<void> _poll_native_state() async {
+    if (_native_poll_in_flight) return;
+    if (!_music_kit_playing && !_native_local_playing) return;
+    final generation = _playback_generation;
+    _native_poll_in_flight = true;
+    try {
+      final state = await AppleMusicService.instance.get_playback_state();
+      if (generation != _playback_generation) return;
+      if (!_music_kit_playing && !_native_local_playing) return;
+      if (state == null) return;
+
+      if (state.isPlaying) _native_seen_playing = true;
+      if (_native_seen_playing && state.status == 'stopped') {
+        await _complete_native(generation);
+        return;
+      }
+
+      final duration = state.duration > Duration.zero
+          ? state.duration
+          : _current_duration;
+      if (duration > Duration.zero) _current_duration = duration;
+      var position = state.position;
+      if (position < Duration.zero) position = Duration.zero;
+      if (_current_duration > Duration.zero && position > _current_duration) {
+        position = _current_duration;
+      }
+      playback_progress.value = PlaybackProgress(
+        position: position,
+        duration: _current_duration,
+      );
+    } catch (error, stack) {
+      debugPrint('Native playback poll failed: $error\n$stack');
+    } finally {
+      _native_poll_in_flight = false;
+    }
+  }
+
+  Future<void> _complete_native(int generation) async {
+    if (generation != _playback_generation) return;
+    final completedKey = _active_preview_key;
+    final hadMusicKit = _music_kit_playing;
+    final hadLocal = _native_local_playing;
+    if (!hadMusicKit && !hadLocal) return;
+
+    _native_progress_timer?.cancel();
+    _native_progress_timer = null;
+    _music_kit_playing = false;
+    _native_local_playing = false;
+    _set_active_preview(null);
+    playback_progress.value = const PlaybackProgress();
+    _current_duration = Duration.zero;
+
+    if (hadMusicKit) {
+      try {
+        await AppleMusicService.instance.stop_song();
+      } catch (error) {
+        debugPrint('MusicKit completion stop error: $error');
+      }
+    }
+    if (hadLocal) {
+      try {
+        await AppleMusicService.instance.stop_local();
+      } catch (error) {
+        debugPrint('Local completion stop error: $error');
+      }
+    }
+    await _restore_ambient_session();
+    if (completedKey != null) _playback_completed.add(completedKey);
+  }
+
+  Future<void> seek_to(Duration position) async {
+    if (position < Duration.zero) position = Duration.zero;
+    if (_music_kit_playing || _native_local_playing) {
+      if (_current_duration > Duration.zero && position > _current_duration) {
+        position = _current_duration;
+      }
+      await AppleMusicService.instance.seek_playback(position);
+      playback_progress.value = PlaybackProgress(
+        position: position,
+        duration: _current_duration,
+      );
+      return;
+    }
+    if (_preview_playing) {
+      final duration = _preview_player.duration ?? _current_duration;
+      if (duration > Duration.zero && position > duration) position = duration;
+      await _preview_player.seek(position);
+      playback_progress.value = PlaybackProgress(
+        position: position,
+        duration: duration,
+      );
+    }
   }
 
   Future<bool> _fail_preview(int generation) async {
@@ -259,9 +416,16 @@ class AudioAnalysisService {
         return false;
       }
       _preview_playing = true;
+      _current_duration =
+          _preview_player.duration ??
+          playback_progress.value.duration;
       _set_active_preview(key);
+      playback_progress.value = PlaybackProgress(
+        position: Duration.zero,
+        duration: _current_duration,
+      );
       // just_audio's play() future completes when playback stops, not when it
-      // starts. Do not await it or the preview button stays in loading forever.
+      // starts. Do not await it or the play button stays in loading forever.
       unawaited(_preview_player.play().catchError((Object error, StackTrace stack) {
         _preview_playing = false;
         if (_active_preview_key == key) _set_active_preview(null);
@@ -295,8 +459,10 @@ class AudioAnalysisService {
 
   Future<void> stop_preview() async {
     _playback_generation++;
-    _native_stop_timer?.cancel();
-    _native_stop_timer = null;
+    _native_progress_timer?.cancel();
+    _native_progress_timer = null;
+    _native_poll_in_flight = false;
+    _native_seen_playing = false;
     final had_network = _preview_playing;
     final had_native = _native_local_playing;
     final had_music_kit = _music_kit_playing;
@@ -304,6 +470,8 @@ class AudioAnalysisService {
     _native_local_playing = false;
     _music_kit_playing = false;
     _set_active_preview(null);
+    playback_progress.value = const PlaybackProgress();
+    _current_duration = Duration.zero;
 
     if (had_network) {
       try {

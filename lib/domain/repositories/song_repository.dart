@@ -104,7 +104,10 @@ class SongRepository {
 
   // ── Library sync ──────────────────────────────────────────────────────────
 
-  Future<int> sync_library({bool offline_mode = false}) async {
+  Future<int> sync_library({
+    bool offline_mode = false,
+    void Function()? onBatch,
+  }) async {
     final connectivity = await Connectivity().checkConnectivity();
     final online = !connectivity.contains(ConnectivityResult.none);
     if (!online) {
@@ -116,37 +119,52 @@ class SongRepository {
           offline: true,
         );
       }
-      return _sync_without_network(online: false);
+      final local = await _sync_without_network(online: false);
+      if (local > 0) onBatch?.call();
+      return local;
     }
+
+    final spotifyConnected = await KeychainService.spotify_connected();
+    final appleConnected = await KeychainService.apple_music_connected();
 
     int added = 0;
     Object? firstError;
-    if (await KeychainService.spotify_connected()) {
-      try {
-        added += await _sync_spotify();
-      } catch (error, stack) {
-        debugPrint('[sync] Spotify failed: $error\n$stack');
-        firstError ??= error;
-      }
+
+    // Each account runs its own preview → full pipeline. A slow Spotify page
+    // must not hold up the first Apple page, and vice versa. Every completed
+    // batch calls onBatch so the sleeve can replace its warming state.
+    final sources = <Future<(int, Object?)>>[];
+    if (spotifyConnected) {
+      sources.add(_runSource(
+        'Spotify',
+        () => _sync_spotify_preview(onBatch: onBatch),
+        () => _sync_spotify(onBatch: onBatch),
+      ));
     }
-    if (await KeychainService.apple_music_connected()) {
-      try {
-        added += await _sync_apple();
-      } catch (error, stack) {
-        debugPrint('[sync] Apple Music failed: $error\n$stack');
-        firstError ??= error;
+    if (appleConnected) {
+      sources.add(_runSource(
+        'Apple Music',
+        () => _sync_apple_preview(onBatch: onBatch),
+        () => _sync_apple(onBatch: onBatch),
+      ));
+    }
+    if (sources.isNotEmpty) {
+      for (final (count, error) in await Future.wait(sources)) {
+        added += count;
+        if (error != null) firstError ??= error;
       }
     }
 
     // The cloud library can be unavailable before the device is authorised
     // or while the account is offline. Local downloads are still a valid
     // library: use them before declaring the whole refresh a failure.
-    if (added == 0 && await KeychainService.apple_music_connected()) {
+    if (added == 0 && appleConnected) {
       try {
         final local = await _sync_apple_downloaded_only();
         if (local > 0) {
           added = local;
           firstError = null;
+          onBatch?.call();
         }
       } catch (error, stack) {
         debugPrint('[sync] Apple Music local fallback failed: $error\n$stack');
@@ -156,6 +174,26 @@ class SongRepository {
 
     if (added == 0 && firstError != null) throw firstError;
     return added;
+  }
+
+  Future<(int, Object?)> _runSource(
+    String label,
+    Future<int> Function() preview,
+    Future<int> Function() full,
+  ) async {
+    int count = 0;
+    try {
+      count += await preview();
+    } catch (error, stack) {
+      debugPrint('[sync] $label preview failed: $error\n$stack');
+    }
+    try {
+      count += await full();
+      return (count, null);
+    } catch (error, stack) {
+      debugPrint('[sync] $label failed: $error\n$stack');
+      return (count, error);
+    }
   }
 
   /// Offline and downloaded-only path. MPMediaQuery is local, so it remains
@@ -175,18 +213,33 @@ class SongRepository {
     return 0;
   }
 
-  Future<int> _sync_spotify() async {
+  Future<int> _sync_spotify({void Function()? onBatch}) async {
     try {
       var songs = await _spotify.fetch_library();
       if (songs.isEmpty) return 0;
       final recent = await _spotify.fetch_recently_played();
       songs = _spotify.merge_play_counts(songs: songs, recently_played: recent);
       await _song_dao.upsert_all(songs);
+      onBatch?.call();
       debugPrint('Spotify sync: ${songs.length} songs');
       return songs.length;
     } catch (e) {
       debugPrint('Spotify sync error: $e');
       rethrow;
+    }
+  }
+
+  Future<int> _sync_spotify_preview({void Function()? onBatch}) async {
+    try {
+      final songs = await _spotify.fetch_library_preview();
+      if (songs.isEmpty) return 0;
+      await _song_dao.upsert_all(songs);
+      onBatch?.call();
+      debugPrint('Spotify preview: ${songs.length} songs');
+      return songs.length;
+    } catch (error, stack) {
+      debugPrint('[sync] Spotify preview failed: $error\n$stack');
+      return 0;
     }
   }
 
@@ -203,7 +256,7 @@ class SongRepository {
         : '$title|$artist|$album';
   }
 
-  Future<int> _sync_apple() async {
+  Future<int> _sync_apple({void Function()? onBatch}) async {
     try {
       final status = await _apple.get_authorisation_status();
       if (status != AppleMusicAuthStatus.authorized) {
@@ -211,34 +264,50 @@ class SongRepository {
       }
       final songs = await _apple.fetch_library();
       if (songs.isEmpty) return 0;
-
-      // A downloaded-only row and its MusicKit library row are the same song
-      // under two IDs. Keep the local row (its decisions and play history) and
-      // let the full MusicKit record supply artwork, previews and the MusicKit
-      // id. Without this, switching Offline fallback off would double the
-      // library and split every decision between twins.
-      final local = await _song_dao.fetch_local_apple_songs();
-      List<SongModel> merged = songs;
-      if (local.isNotEmpty) {
-        final byKey = <String, SongModel>{};
-        for (final song in local) {
-          byKey.putIfAbsent(_localMatchKey(song), () => song);
-        }
-        merged = songs.map((song) {
-          final match = byKey[_localMatchKey(song)];
-          return match == null
-              ? song
-              : song.copy_with(spotify_id: match.spotify_id);
-        }).toList();
-      }
-
+      final merged = await _merge_apple_songs(songs);
       await _song_dao.upsert_all(merged);
+      onBatch?.call();
       debugPrint('Apple Music sync: ${merged.length} songs');
       return merged.length;
     } catch (e) {
       debugPrint('Apple Music sync error: $e');
       rethrow;
     }
+  }
+
+  Future<int> _sync_apple_preview({void Function()? onBatch}) async {
+    try {
+      final status = await _apple.get_authorisation_status();
+      if (status != AppleMusicAuthStatus.authorized) return 0;
+      final songs = await _apple.fetch_library_preview();
+      if (songs.isEmpty) return 0;
+      final merged = await _merge_apple_songs(songs);
+      await _song_dao.upsert_all(merged);
+      onBatch?.call();
+      debugPrint('Apple Music preview: ${merged.length} songs');
+      return merged.length;
+    } catch (error, stack) {
+      debugPrint('[sync] Apple Music preview failed: $error\n$stack');
+      return 0;
+    }
+  }
+
+  /// A downloaded-only row and its MusicKit library row are the same song
+  /// under two IDs. Keep the local row (its decisions and play history) and
+  /// let the MusicKit record supply artwork, previews and the MusicKit id.
+  Future<List<SongModel>> _merge_apple_songs(List<SongModel> songs) async {
+    final local = await _song_dao.fetch_local_apple_songs();
+    if (local.isEmpty) return songs;
+    final byKey = <String, SongModel>{};
+    for (final song in local) {
+      byKey.putIfAbsent(_localMatchKey(song), () => song);
+    }
+    return songs.map((song) {
+      final match = byKey[_localMatchKey(song)];
+      return match == null
+          ? song
+          : song.copy_with(spotify_id: match.spotify_id);
+    }).toList();
   }
 
   Future<int> _sync_apple_downloaded_only() async {

@@ -318,7 +318,7 @@ jobs:
             --key-id "$ASC_KEY_ID" \
             --issuer "$ASC_ISSUER_ID" \
             --key-path "$HOME/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8" \
-            --what "ReMusic update: covers now resolve through your linked MusicKit and Spotify accounts, and the Clear sleeve plays through MusicKit for up to 30 seconds. Offline fallback now only applies when there is no connection. Discover generates listening-history Mixes — History Shuffle, Dormant, On Repeat, Recently Played, Fresh Press, Nostalgia and year mixes — and tapping a mix plays it. Tap the sleeve to stop, or switch Auto-play Previews off in Settings."
+            --what "ReMusic update: your first account pages now put songs on Clear while the rest of the library is still syncing, and the Connect screen lets you continue as soon as the first songs land. Full tracks play through MusicKit or your downloaded copy instead of stopping at 30 seconds, with a draggable duration bar on the sleeve and in each Mix; Mixes advance when a track ends. A Spotify 30-second preview is only the fallback where no full source exists. Covers resolve from MusicKit/Spotify. Tap the sleeve to stop, or use Settings Auto-play."
           python3 tools/assign_build.py \
             --app 6850462641 \
             --build "$BUILD_NUMBER" \
@@ -326,7 +326,7 @@ jobs:
             --key-id "$ASC_KEY_ID" \
             --issuer "$ASC_ISSUER_ID" \
             --key-path "$HOME/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8" \
-            --what "ReMusic update: covers now resolve through your linked MusicKit and Spotify accounts, and the Clear sleeve plays through MusicKit for up to 30 seconds. Offline fallback now only applies when there is no connection. Discover generates listening-history Mixes — History Shuffle, Dormant, On Repeat, Recently Played, Fresh Press, Nostalgia and year mixes — and tapping a mix plays it. Tap the sleeve to stop, or switch Auto-play Previews off in Settings."
+            --what "ReMusic update: your first account pages now put songs on Clear while the rest of the library is still syncing, and the Connect screen lets you continue as soon as the first songs land. Full tracks play through MusicKit or your downloaded copy instead of stopping at 30 seconds, with a draggable duration bar on the sleeve and in each Mix; Mixes advance when a track ends. A Spotify 30-second preview is only the fallback where no full source exists. Covers resolve from MusicKit/Spotify. Tap the sleeve to stop, or use Settings Auto-play."
 
       - name: Submit the build for TestFlight beta review
         if: ${{ github.event_name == 'push' || inputs.dry_run == false }}

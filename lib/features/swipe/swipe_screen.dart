@@ -11,6 +11,8 @@ import '../../core/motion/ui_moment.dart';
 import '../../core/router/app_router.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../data/models/song_model.dart';
+import '../../domain/services/audio_analysis_service.dart';
+import '../../domain/services/library_sync_service.dart';
 import '../../shared/widgets/moments/moment_glyph.dart';
 import '../../shared/widgets/remusic_button.dart';
 import '../../shared/widgets/remusic_logo.dart';
@@ -307,6 +309,10 @@ class _SwipeScreenState extends ConsumerState<SwipeScreen>
       );
     }
     if (state.stack_exhausted) {
+      // The first sync is still filling the stack. Do not tell a new user their
+      // library is empty while the first account pages are on their way.
+      final syncing = ref.watch(library_sync_activity_provider) > 0;
+      if (syncing) return const _SwipeLoader();
       return _ExhaustedState(
         onDiscover: () => context.go(AppRoutes.discover),
         onRefresh: () => ref.invalidate(swipe_view_model_provider),
@@ -361,6 +367,10 @@ class _SwipeScreenState extends ConsumerState<SwipeScreen>
                       on_keep: () => _onKeep(vm),
                       on_drag_update: (dx) => setState(() => _drag_x = dx),
                       vibration_enabled: state.vibration_enabled,
+                      playback: AudioAnalysisService.instance.playback_progress,
+                      on_seek: (position) => unawaited(
+                        AudioAnalysisService.instance.seek_to(position),
+                      ),
                     );
                   },
                 ),

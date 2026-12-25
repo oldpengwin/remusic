@@ -292,10 +292,19 @@ class ConnectViewModel extends Notifier<ConnectState> {
       clear_sync_note: true,
       clear_error: true,
     );
+    final activity = ref.read(library_sync_activity_provider.notifier);
+    final revision = ref.read(library_revision_provider.notifier);
+    activity.state = activity.state + 1;
     try {
       final offlineMode =
           (await DatabaseHelper.read_state(AppStateKeys.offline_mode)) == 'true';
-      await _song_repo.sync_library(offline_mode: offlineMode);
+      await _song_repo.sync_library(
+        offline_mode: offlineMode,
+        onBatch: () {
+          revision.state++;
+          unawaited(_refresh_cached_songs());
+        },
+      );
       final cached = await _song_repo.count_available();
       if (_disposed) return;
       state = state.copy_with(
@@ -323,9 +332,24 @@ class ConnectViewModel extends Notifier<ConnectState> {
             : '$reason Check your connection, or try your downloaded songs.',
       );
     } finally {
-      if (!_disposed) {
-        ref.read(library_revision_provider.notifier).state++;
-      }
+      final next = activity.state - 1;
+      activity.state = next < 0 ? 0 : next;
+      // Bump even after leaving Connect: the Clear screen may already be alive
+      // and the first preview rows should replace its warming state.
+      revision.state++;
+    }
+  }
+
+  /// First pages make Connect usable before the full library has finished.
+  /// This is what turns the blocked "Syncing…" button into "Continue to Clear
+  /// (n)" as soon as the first batch lands.
+  Future<void> _refresh_cached_songs() async {
+    try {
+      final cached = await _song_repo.count_available();
+      if (_disposed) return;
+      state = state.copy_with(cached_songs: cached);
+    } catch (error, stack) {
+      debugPrint('[connect] cached count failed: $error\n$stack');
     }
   }
 

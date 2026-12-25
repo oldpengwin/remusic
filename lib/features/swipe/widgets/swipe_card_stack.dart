@@ -1,11 +1,13 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_dimensions.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/utils/haptics_util.dart';
 import '../../../data/models/song_model.dart';
+import '../../../domain/services/audio_analysis_service.dart';
 import 'song_card.dart';
 
 /// Drag physics for the sleeve. The card follows the finger, a threshold haptic
@@ -18,6 +20,8 @@ class SwipeCardStack extends StatefulWidget {
   final VoidCallback on_keep;
   final void Function(double drag_x) on_drag_update;
   final bool vibration_enabled;
+  final ValueListenable<PlaybackProgress>? playback;
+  final ValueChanged<Duration>? on_seek;
 
   const SwipeCardStack({
     super.key,
@@ -28,6 +32,8 @@ class SwipeCardStack extends StatefulWidget {
     required this.on_keep,
     required this.on_drag_update,
     this.vibration_enabled = true,
+    this.playback,
+    this.on_seek,
   });
 
   @override
@@ -153,6 +159,8 @@ class SwipeCardStackState extends State<SwipeCardStack>
       is_playing: widget.is_playing,
       on_play_tap: widget.on_play_tap,
       drag_x: _drag_x,
+      playback: widget.playback,
+      on_seek: widget.on_seek,
     );
 
     if (_animating) {

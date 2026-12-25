@@ -82,7 +82,7 @@ void main() {
       onPlay: () => taps++,
     );
     final semantics = tester.ensureSemantics();
-    final play = find.bySemanticsLabel('Play preview');
+    final play = find.bySemanticsLabel('Play');
     expect(play, findsOneWidget);
     await tester.tap(play);
     await tester.pump(const Duration(milliseconds: 40));
@@ -94,7 +94,7 @@ void main() {
   testWidgets('playing state and swipe hints communicate direction',
       (tester) async {
     await _pumpCard(tester, song: _song(), playing: true, dragX: -150);
-    expect(find.bySemanticsLabel('Pause preview'), findsOneWidget);
+    expect(find.bySemanticsLabel('Pause'), findsOneWidget);
     expect(find.text('Delete'), findsOneWidget);
     expect(find.text('Keep'), findsNothing);
     final wave = tester.widget<WaveformAnimation>(

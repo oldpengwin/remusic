@@ -30,6 +30,7 @@ import 'package:remusic/features/stats/stats_screen.dart';
 import 'package:remusic/features/stats/stats_view_model.dart';
 import 'package:remusic/features/swipe/swipe_screen.dart';
 import 'package:remusic/features/swipe/swipe_view_model.dart';
+import 'package:remusic/domain/services/library_sync_service.dart';
 import 'package:remusic/features/swipe/widgets/decision_counter.dart';
 import 'package:remusic/features/swipe/widgets/song_card.dart';
 import 'package:remusic/features/you/you_screen.dart';
@@ -101,6 +102,32 @@ class _FakeSwipe extends SwipeViewModel {
   Future<void> stop_preview() async {
     _active.value = null;
   }
+
+  @override
+  Future<void> refresh_autoplay_setting() async {}
+}
+
+class _ExhaustedSwipe extends SwipeViewModel {
+  final _active = ValueNotifier<String?>(null);
+
+  @override
+  Future<SwipeState> build() async => SwipeState(
+        current_song: null,
+        is_loading: false,
+        stack_exhausted: true,
+      );
+
+  @override
+  ValueListenable<String?> get active_preview_key => _active;
+
+  @override
+  bool get is_preview_playing => false;
+
+  @override
+  Future<bool> start_preview() async => false;
+
+  @override
+  Future<void> stop_preview() async {}
 
   @override
   Future<void> refresh_autoplay_setting() async {}
@@ -404,6 +431,18 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('a first sync warms the Clear screen instead of claiming empty',
+      (tester) async {
+    await _pump(tester, const SwipeScreen(), [
+      swipe_view_model_provider.overrideWith(_ExhaustedSwipe.new),
+      library_sync_activity_provider.overrideWith((ref) => 1),
+    ]);
+    expect(find.text('Shuffling your forgotten songs…'), findsOneWidget);
+    expect(find.textContaining('Nothing is waiting'), findsNothing);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('you tab renders the logbook summary', (tester) async {
     await _pump(tester, const YouScreen(), [
       stats_view_model_provider.overrideWith(_FakeStats.new),
@@ -432,7 +471,7 @@ void main() {
     expect(find.text('Settings'), findsOneWidget);
     expect(find.text('CONNECTED SERVICES'), findsOneWidget);
     expect(find.text('Motion lab'), findsNothing);
-    expect(find.text('Auto-play Previews'), findsOneWidget);
+    expect(find.text('Auto-play'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
@@ -463,9 +502,9 @@ void main() {
       ),
     );
     await tester.pump(const Duration(milliseconds: 180));
-    await tester.ensureVisible(find.text('Auto-play Previews'));
+    await tester.ensureVisible(find.text('Auto-play'));
     await tester.pump();
-    await tester.tap(find.text('Auto-play Previews'));
+    await tester.tap(find.text('Auto-play'));
     await tester.pump();
 
     expect(swipe.last_autoplay, isFalse);

@@ -115,8 +115,8 @@ class AppStrings {
   static const String settings_notif_sub      = 'Get reminded to clean';
   static const String settings_vibration      = 'Vibration Feedback';
   static const String settings_vibration_sub  = 'Haptic feedback on swipes';
-  static const String settings_autoplay       = 'Auto-play Previews';
-  static const String settings_autoplay_sub   = 'Play preview automatically';
+  static const String settings_autoplay       = 'Auto-play';
+  static const String settings_autoplay_sub   = 'Play the current song automatically';
   static const String settings_offline        = 'Offline fallback';
   static const String settings_offline_sub    = 'Use downloaded songs when there is no connection';
   static const String settings_dark           = 'Dark Mode';

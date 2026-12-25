@@ -81,6 +81,29 @@ class AppleMusicService {
     }
   }
 
+  /// The first MusicKit library page, used to get a few songs on screen before
+  /// the full paginated sync has finished.
+  Future<List<SongModel>> fetch_library_preview({int limit = 100}) async {
+    if (!Platform.isIOS) return [];
+    try {
+      final result = await _channel.invokeMethod<List<dynamic>>(
+        'fetchLibraryPreview',
+        {'limit': limit},
+      );
+      if (result == null) return [];
+      return result
+          .cast<Map<dynamic, dynamic>>()
+          .map(_map_track)
+          .whereType<SongModel>()
+          .toList();
+    } on PlatformException catch (e) {
+      debugPrint('MusicKit preview fetch error: ${e.code}');
+      return [];
+    } on MissingPluginException {
+      return [];
+    }
+  }
+
   Future<List<SongModel>> fetch_downloaded_only() async {
     if (!Platform.isIOS) return [];
     try {
@@ -245,6 +268,52 @@ class AppleMusicService {
     }
   }
 
+  /// Position and status of the native engine that is currently playing.
+  Future<AppleMusicPlaybackState?> get_playback_state() async {
+    if (!Platform.isIOS) return null;
+    try {
+      final raw = await _channel.invokeMethod<Map<dynamic, dynamic>>(
+        'playbackState',
+      );
+      if (raw == null) return null;
+      final positionSeconds = (raw['position'] as num?)?.toDouble() ?? 0;
+      final durationSeconds = (raw['duration'] as num?)?.toDouble() ?? 0;
+      return AppleMusicPlaybackState(
+        engine: raw['engine'] as String? ?? 'none',
+        position: Duration(
+          milliseconds:
+              (positionSeconds * 1000).round().clamp(0, 1 << 31).toInt(),
+        ),
+        duration: Duration(
+          milliseconds:
+              (durationSeconds * 1000).round().clamp(0, 1 << 31).toInt(),
+        ),
+        status: raw['status'] as String? ?? 'stopped',
+        isPlaying: raw['isPlaying'] as bool? ?? false,
+      );
+    } on PlatformException catch (e) {
+      debugPrint('MusicKit playback state error: ${e.message}');
+      return null;
+    } on MissingPluginException {
+      return null;
+    }
+  }
+
+  Future<bool> seek_playback(Duration position) async {
+    if (!Platform.isIOS) return false;
+    try {
+      final result = await _channel.invokeMethod<bool>('seekPlayback', {
+        'seconds': position.inMilliseconds / 1000.0,
+      });
+      return result ?? false;
+    } on PlatformException catch (e) {
+      debugPrint('MusicKit seek error: ${e.message}');
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
   Future<void> pause_local() async {
     if (!Platform.isIOS) return;
     try {
@@ -366,4 +435,20 @@ enum AppleMusicAuthStatus {
   restricted,
   not_determined,
   not_available,
+}
+
+class AppleMusicPlaybackState {
+  final String engine;
+  final Duration position;
+  final Duration duration;
+  final String status;
+  final bool isPlaying;
+
+  const AppleMusicPlaybackState({
+    required this.engine,
+    required this.position,
+    required this.duration,
+    required this.status,
+    required this.isPlaying,
+  });
 }

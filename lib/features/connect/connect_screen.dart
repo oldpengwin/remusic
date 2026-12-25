@@ -45,8 +45,9 @@ class _ConnectScreenState extends ConsumerState<ConnectScreen> {
       }
       if (widget.autoStart &&
           (prev?.syncing ?? false) &&
-          !next.syncing &&
-          next.can_continue) {
+          next.can_continue &&
+          ((prev?.cached_songs ?? 0) == 0 && next.cached_songs > 0 ||
+              !next.syncing)) {
         context.go(AppRoutes.swipe);
       }
     });

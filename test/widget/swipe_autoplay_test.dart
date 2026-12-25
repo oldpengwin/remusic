@@ -156,7 +156,7 @@ void main() {
     expect(fake.starts, ['a']);
 
     final pause = find.byWidgetPredicate(
-      (widget) => widget is MomentGlyph && widget.semanticLabel == 'Pause preview',
+      (widget) => widget is MomentGlyph && widget.semanticLabel == 'Pause',
     );
     await tester.tap(pause);
     await tester.pump();

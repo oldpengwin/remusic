@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_colors.dart';
@@ -7,7 +8,9 @@ import '../../../core/constants/app_text_styles.dart';
 import '../../../core/motion/ui_moment.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../data/models/song_model.dart';
+import '../../../domain/services/audio_analysis_service.dart';
 import '../../../shared/widgets/artwork_image.dart';
+import '../../../shared/widgets/player_seek_bar.dart';
 import '../../../shared/widgets/moments/moment_glyph.dart';
 import '../../../shared/widgets/remusic_page.dart';
 import '../../../shared/widgets/waveform_animation.dart';
@@ -20,6 +23,8 @@ class SongCard extends StatelessWidget {
   final bool is_playing;
   final VoidCallback on_play_tap;
   final double drag_x;
+  final ValueListenable<PlaybackProgress>? playback;
+  final ValueChanged<Duration>? on_seek;
 
   const SongCard({
     super.key,
@@ -27,6 +32,8 @@ class SongCard extends StatelessWidget {
     required this.is_playing,
     required this.on_play_tap,
     this.drag_x = 0,
+    this.playback,
+    this.on_seek,
   });
 
   @override
@@ -134,7 +141,7 @@ class SongCard extends StatelessWidget {
                       color: const Color(0xFFF4F1E8),
                       active: is_playing,
                       initialActive: is_playing,
-                      semanticLabel: is_playing ? 'Pause preview' : 'Play preview',
+                      semanticLabel: is_playing ? 'Pause' : 'Play',
                       onTap: on_play_tap,
                     ),
                   ),
@@ -144,7 +151,7 @@ class SongCard extends StatelessWidget {
                 Positioned(
                   left: 16,
                   right: 16,
-                  bottom: 14,
+                  bottom: playback == null ? 14 : 42,
                   child: IgnorePointer(
                     child: AnimatedOpacity(
                       opacity: is_playing ? 0.95 : 0.32,
@@ -162,6 +169,20 @@ class SongCard extends StatelessWidget {
                     ),
                   ),
                 ),
+                if (playback != null)
+                  Positioned(
+                    left: 16,
+                    right: 16,
+                    bottom: 4,
+                    child: PlayerSeekBar(
+                      progress: playback!,
+                      fallbackDuration: Duration(
+                        milliseconds: song.duration_ms ?? 0,
+                      ),
+                      onSeek: on_seek ?? (_) {},
+                      enabled: is_playing,
+                    ),
+                  ),
               ],
             ),
           ),

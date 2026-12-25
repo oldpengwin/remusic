@@ -12,10 +12,11 @@ import '../../../data/models/song_model.dart';
 import '../../../domain/services/audio_analysis_service.dart';
 import '../../../shared/widgets/artwork_image.dart';
 import '../../../shared/widgets/moments/moment_glyph.dart';
+import '../../../shared/widgets/player_seek_bar.dart';
 import '../../../shared/widgets/remusic_button.dart';
 
 /// Opens a generated mix. The first track starts as the sheet appears and the
-/// mix advances itself every 30 seconds; tapping a row switches tracks.
+/// next one begins when the current track ends; tapping a row switches tracks.
 Future<void> showMixSheet(BuildContext context, HistoryMix mix) {
   return showModalBottomSheet<void>(
     context: context,
@@ -35,13 +36,15 @@ class MixSheet extends StatefulWidget {
 }
 
 class _MixSheetState extends State<MixSheet> {
-  Timer? _timer;
+  StreamSubscription<String?>? _completed_sub;
   int? _playing_index;
   int _request = 0;
 
   @override
   void initState() {
     super.initState();
+    _completed_sub =
+        AudioAnalysisService.instance.playback_completed.listen(_onCompleted);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _playIndex(0);
     });
@@ -50,13 +53,26 @@ class _MixSheetState extends State<MixSheet> {
   @override
   void dispose() {
     _request++;
-    _timer?.cancel();
+    _completed_sub?.cancel();
     unawaited(AudioAnalysisService.instance.stop_preview());
     super.dispose();
   }
 
+  void _onCompleted(String? key) {
+    if (!mounted) return;
+    final index = _playing_index;
+    if (index == null) return;
+    final current = widget.mix.songs[index];
+    if (key != AudioAnalysisService.preview_key_for(current)) return;
+    final next = index + 1;
+    if (next < widget.mix.songs.length) {
+      _playIndex(next);
+    } else {
+      setState(() => _playing_index = null);
+    }
+  }
+
   Future<void> _playIndex(int index) async {
-    _timer?.cancel();
     final request = ++_request;
     setState(() => _playing_index = index);
     final song = widget.mix.songs[index];
@@ -69,22 +85,11 @@ class _MixSheetState extends State<MixSheet> {
           content: Text('That track could not start. Try another one in this mix.'),
         ),
       );
-      return;
     }
-    _timer = Timer(const Duration(seconds: 30), () {
-      if (!mounted || request != _request) return;
-      final next = index + 1;
-      if (next < widget.mix.songs.length) {
-        _playIndex(next);
-      } else {
-        setState(() => _playing_index = null);
-      }
-    });
   }
 
   void _stop() {
     _request++;
-    _timer?.cancel();
     setState(() => _playing_index = null);
     unawaited(AudioAnalysisService.instance.stop_preview());
   }
@@ -191,6 +196,31 @@ class _MixSheetState extends State<MixSheet> {
                       : Icons.play_arrow_rounded,
                   expand: true,
                   onTap: playing ? _stop : () => _playIndex(0),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppDimensions.screen_h_padding,
+                  AppSpacing.sm,
+                  AppDimensions.screen_h_padding,
+                  0,
+                ),
+                child: PlayerSeekBar(
+                  progress: AudioAnalysisService.instance.playback_progress,
+                  fallbackDuration: Duration(
+                    milliseconds:
+                        (_playing_index != null
+                                ? mix.songs[_playing_index!].duration_ms
+                                : mix.songs.first.duration_ms) ??
+                            0,
+                  ),
+                  onSeek: (position) => unawaited(
+                    AudioAnalysisService.instance.seek_to(position),
+                  ),
+                  enabled: playing,
+                  activeColor: accent,
+                  trackColor: AppColors.line(context),
+                  labelColor: AppColors.inkMuted(context),
                 ),
               ),
               const SizedBox(height: AppSpacing.sm),

@@ -296,6 +296,22 @@ class SpotifyApiService {
     return songs;
   }
 
+  /// One saved-tracks page. The repository loads this first so the sleeve can
+  /// start with a real library while the remaining pages are being drained.
+  Future<List<SongModel>> fetch_library_preview({int limit = 50}) async {
+    final response = await _get('$_base_url/me/tracks?limit=$limit&market=GB');
+    final items = (response['items'] as List<dynamic>?) ?? [];
+    final songs = <SongModel>[];
+    for (final item in items) {
+      final track = item['track'] as Map<String, dynamic>?;
+      final addedAt = item['added_at'] as String?;
+      if (track == null) continue;
+      final song = _map_track(track, added_at: addedAt);
+      if (song != null) songs.add(song);
+    }
+    return songs;
+  }
+
   Future<List<Map<String, dynamic>>> fetch_recently_played({int limit = 50}) async {
     final response = await _get('$_base_url/me/player/recently-played?limit=$limit');
     return ((response['items'] as List<dynamic>?) ?? []).cast<Map<String, dynamic>>();
