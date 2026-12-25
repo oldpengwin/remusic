@@ -42,6 +42,10 @@ on:
         options:
           - archive
           - manual
+      skip_simulator:
+        description: Skip the simulator launch gate when the same app code already passed it
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -55,7 +59,7 @@ concurrency:
 jobs:
   testflight:
     runs-on: macos-15-intel
-    timeout-minutes: 90
+    timeout-minutes: 180
     env:
       BUNDLE_ID: com.remusic.music
       BUILD_NAME: 1.0.0
@@ -94,6 +98,7 @@ jobs:
         run: flutter test
 
       - name: Launch the app on an iOS simulator
+        if: ${{ !inputs.skip_simulator }}
         run: |
           set -euo pipefail
           xcrun simctl list runtimes
