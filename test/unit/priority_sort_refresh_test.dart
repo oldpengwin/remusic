@@ -1,11 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:remusic/data/local/database_helper.dart';
 import 'package:remusic/data/local/decision_dao.dart';
 import 'package:remusic/data/local/song_dao.dart';
 import 'package:remusic/data/models/decision_model.dart';
 import 'package:remusic/data/models/song_model.dart';
 import 'package:remusic/domain/services/priority_sort_service.dart';
-import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 SongModel _song(String id, {required int plays}) => SongModel(
       spotify_id: id,
@@ -19,27 +17,38 @@ SongModel _song(String id, {required int plays}) => SongModel(
       added_at_ts: 1700000000000,
     );
 
+class _FakeSongDao extends SongDao {
+  _FakeSongDao(this.stack);
+
+  final List<SongModel> stack;
+
+  @override
+  Future<List<SongModel>> fetch_swipe_stack() async => List.of(stack);
+}
+
+class _FakeDecisionDao extends DecisionDao {
+  _FakeDecisionDao(this.decided);
+
+  final Set<String> decided;
+
+  @override
+  Future<SessionState> load_session_state() async => SessionState();
+
+  @override
+  Future<Set<String>> decided_ids() async => decided;
+}
+
 void main() {
-  TestWidgetsFlutterBinding.ensureInitialized();
-
-  setUpAll(() async {
-    sqfliteFfiInit();
-    databaseFactory = databaseFactoryFfi;
-    await DatabaseHelper.init();
-  });
-
   test('a background refresh never re-appends a decided kept song', () async {
-    await DatabaseHelper.clear_all();
-    await SongDao().upsert_all([
+    final songs = [
       _song('kept-zero', plays: 0),
       _song('played-a', plays: 1),
       _song('played-b', plays: 2),
-    ]);
-    await DecisionDao().insert(
-      DecisionModel.keep(spotify_id: 'kept-zero', session_number: 1),
+    ];
+    final sort = PrioritySortService(
+      song_dao: _FakeSongDao(songs),
+      decision_dao: _FakeDecisionDao({'kept-zero'}),
     );
-
-    final sort = PrioritySortService();
     await sort.init();
     expect(sort.current_song?.spotify_id, isNot('kept-zero'));
     final remainingBefore = sort.remaining;
