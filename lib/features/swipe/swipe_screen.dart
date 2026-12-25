@@ -148,8 +148,42 @@ class _SwipeScreenState extends ConsumerState<SwipeScreen>
         return;
       }
       _autoplay_attempted_key = card_key;
-      unawaited(ref.read(swipe_view_model_provider.notifier).start_preview());
+      unawaited(_start_autoplay(card_key));
     });
+  }
+
+  /// A cold MusicKit/network stack can reject the very first source; the rest
+  /// of the session then works. Retry that first attempt a bounded number of
+  /// times so the entry card starts itself like every later card.
+  Future<void> _start_autoplay(String card_key, {int attempt = 0}) async {
+    if (!mounted || !_tickers_enabled) return;
+    final latest = ref.read(swipe_view_model_provider).valueOrNull;
+    final latest_song = latest?.current_song;
+    if (latest == null || latest_song == null) return;
+    if (latest_song.spotify_id != card_key) return;
+    if (!latest.autoplay_enabled) return;
+    if (_manual_pause_key == card_key) return;
+    if (latest.session.free_tier_exhausted || latest.stack_exhausted) return;
+    if (ModalRoute.of(context)?.isCurrent == false) return;
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    if (lifecycle != null && lifecycle != AppLifecycleState.resumed) return;
+
+    final started =
+        await ref.read(swipe_view_model_provider.notifier).start_preview();
+    if (started || !mounted || !_tickers_enabled) return;
+    if (attempt >= 2) return;
+    if (_seen_song_key != card_key) return;
+    _autoplay_pending_key = card_key;
+    _autoplay_timer?.cancel();
+    _autoplay_timer = Timer(
+      Duration(milliseconds: attempt == 0 ? 800 : 1500),
+      () {
+        _autoplay_pending_key = null;
+        if (!mounted || !_tickers_enabled) return;
+        if (_seen_song_key != card_key) return;
+        unawaited(_start_autoplay(card_key, attempt: attempt + 1));
+      },
+    );
   }
 
   @override

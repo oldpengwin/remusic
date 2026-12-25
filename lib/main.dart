@@ -10,6 +10,7 @@ import 'core/router/app_router.dart';
 import 'core/theme/app_theme.dart';
 import 'data/local/database_helper.dart';
 import 'data/local/song_dao.dart';
+import 'data/remote/apple_music_service.dart';
 import 'data/secure/keychain_service.dart';
 import 'domain/services/library_sync_service.dart';
 import 'services/ad_service.dart';
@@ -63,6 +64,13 @@ Future<void> _start() async {
     );
   });
   remusic_initial_location = launchLocation;
+
+  // The old onboarding route used to probe MusicKit before Clear painted.
+  // Keep that warm-up while skipping the route: the first sleeve's artwork
+  // and first song otherwise hit a cold MusicKit stack and fail only once.
+  await _boot('MusicKit status', () async {
+    await AppleMusicService.instance.get_authorisation_status();
+  });
 
   // Configure the ambient session BEFORE the first frame. The previous order
   // raced the Clear auto-play: it could switch the just-started playback

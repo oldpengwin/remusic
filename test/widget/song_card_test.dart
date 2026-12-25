@@ -179,6 +179,35 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('a cold first artwork lookup is retried before giving up',
+      (tester) async {
+    const channel = MethodChannel('com.remusic.music/musickit');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    var calls = 0;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method != 'fetchArtwork') return null;
+      calls++;
+      if (calls == 1) return null;
+      return Uint8List.fromList(base64Decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAE0lEQVR4nGM8YWTEAANMcBZeDgA8MgE0GRiVCQAAAABJRU5ErkJggg==',
+      ));
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+    await _pumpCard(
+      tester,
+      song: _song(title: 'Cold First', artist: 'Test Artist'),
+    );
+    await tester.pump(const Duration(milliseconds: 650));
+    await tester.pump();
+
+    expect(calls, 2);
+    expect(find.byType(Image), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('song card does not overflow a small phone', (tester) async {
     tester.view.physicalSize = const Size(360, 800);
     tester.view.devicePixelRatio = 1;

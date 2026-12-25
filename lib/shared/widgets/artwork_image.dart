@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:cached_network_image/cached_network_image.dart';
@@ -15,7 +16,7 @@ import 'moments/moment_glyph.dart';
 /// demand; network covers keep CachedNetworkImage's disk cache. Both paths
 /// share the same static placeholder so a missing cover never renders an
 /// empty, animating ornament.
-class ArtworkImage extends StatelessWidget {
+class ArtworkImage extends StatefulWidget {
   final String? url;
   final String? title;
   final String? artist;
@@ -39,50 +40,98 @@ class ArtworkImage extends StatelessWidget {
     this.localArtworkSize = 600,
   });
 
+  @override
+  State<ArtworkImage> createState() => _ArtworkImageState();
+}
+
+class _ArtworkImageState extends State<ArtworkImage> {
+  static const int _maxNetworkRetries = 2;
+
+  int _networkAttempt = 0;
+  bool _networkRetryScheduled = false;
+  Timer? _networkRetryTimer;
+
   bool get _hasCatalogIdentity =>
-      (title?.trim().isNotEmpty ?? false) ||
-      (artist?.trim().isNotEmpty ?? false);
+      (widget.title?.trim().isNotEmpty ?? false) ||
+      (widget.artist?.trim().isNotEmpty ?? false);
+
+  @override
+  void didUpdateWidget(covariant ArtworkImage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.url != widget.url) {
+      _networkRetryTimer?.cancel();
+      _networkRetryTimer = null;
+      _networkRetryScheduled = false;
+      _networkAttempt = 0;
+    }
+  }
+
+  @override
+  void dispose() {
+    _networkRetryTimer?.cancel();
+    super.dispose();
+  }
+
+  void _scheduleNetworkRetry() {
+    if (_networkRetryScheduled || _networkAttempt >= _maxNetworkRetries) return;
+    _networkRetryScheduled = true;
+    _networkRetryTimer = Timer(const Duration(milliseconds: 500), () {
+      if (!mounted) return;
+      setState(() {
+        _networkAttempt++;
+        _networkRetryScheduled = false;
+      });
+    });
+  }
 
   Widget _catalogFallback() {
-    if (!_hasCatalogIdentity) return fallback;
+    if (!_hasCatalogIdentity) return widget.fallback;
     return _LocalArtwork(
       id: '0',
-      title: title,
-      artist: artist,
-      size: localArtworkSize,
-      fit: fit,
-      fallback: fallback,
-      memCacheWidth: memCacheWidth,
-      memCacheHeight: memCacheHeight,
+      title: widget.title,
+      artist: widget.artist,
+      size: widget.localArtworkSize,
+      fit: widget.fit,
+      fallback: widget.fallback,
+      memCacheWidth: widget.memCacheWidth,
+      memCacheHeight: widget.memCacheHeight,
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final value = url;
+    final value = widget.url;
     if (value == null || value.isEmpty) return _catalogFallback();
 
     if (value.startsWith('mpmedia://')) {
       return _LocalArtwork(
         id: value.substring('mpmedia://'.length),
-        title: title,
-        artist: artist,
-        size: localArtworkSize,
-        fit: fit,
-        fallback: fallback,
-        memCacheWidth: memCacheWidth,
-        memCacheHeight: memCacheHeight,
+        title: widget.title,
+        artist: widget.artist,
+        size: widget.localArtworkSize,
+        fit: widget.fit,
+        fallback: widget.fallback,
+        memCacheWidth: widget.memCacheWidth,
+        memCacheHeight: widget.memCacheHeight,
       );
     }
 
     return CachedNetworkImage(
+      key: ValueKey('$value:$_networkAttempt'),
+      cacheKey: _networkAttempt == 0 ? value : '$value#retry$_networkAttempt',
       imageUrl: value,
-      fit: fit,
-      fadeInDuration: fadeInDuration,
-      memCacheWidth: memCacheWidth,
-      memCacheHeight: memCacheHeight,
-      placeholder: (_, __) => fallback,
-      errorWidget: (_, __, ___) => _catalogFallback(),
+      fit: widget.fit,
+      fadeInDuration: widget.fadeInDuration,
+      memCacheWidth: widget.memCacheWidth,
+      memCacheHeight: widget.memCacheHeight,
+      placeholder: (_, __) => widget.fallback,
+      errorWidget: (_, __, ___) {
+        if (_networkAttempt < _maxNetworkRetries) {
+          _scheduleNetworkRetry();
+          return widget.fallback;
+        }
+        return _catalogFallback();
+      },
     );
   }
 }
@@ -113,17 +162,16 @@ class _LocalArtwork extends StatefulWidget {
 }
 
 class _LocalArtworkState extends State<_LocalArtwork> {
+  static const int _maxRetries = 2;
+
   late Future<Uint8List?> _artwork;
+  int _retryCount = 0;
+  Timer? _retryTimer;
 
   @override
   void initState() {
     super.initState();
-    _artwork = _mediaArtwork(
-      widget.id,
-      widget.size,
-      title: widget.title,
-      artist: widget.artist,
-    );
+    _loadArtwork();
   }
 
   @override
@@ -133,13 +181,53 @@ class _LocalArtworkState extends State<_LocalArtwork> {
         oldWidget.size != widget.size ||
         oldWidget.title != widget.title ||
         oldWidget.artist != widget.artist) {
-      _artwork = _mediaArtwork(
-        widget.id,
-        widget.size,
-        title: widget.title,
-        artist: widget.artist,
-      );
+      _retryTimer?.cancel();
+      _retryTimer = null;
+      _retryCount = 0;
+      _loadArtwork();
     }
+  }
+
+  @override
+  void dispose() {
+    _retryTimer?.cancel();
+    super.dispose();
+  }
+
+  void _loadArtwork() {
+    final future = _mediaArtwork(
+      widget.id,
+      widget.size,
+      title: widget.title,
+      artist: widget.artist,
+    );
+    _artwork = future;
+    future.then(
+      (bytes) {
+        if (!mounted) return;
+        if ((bytes == null || bytes.isEmpty) && _retryCount < _maxRetries) {
+          _scheduleRetry();
+        }
+      },
+      onError: (Object _) {
+        if (mounted && _retryCount < _maxRetries) _scheduleRetry();
+      },
+    );
+  }
+
+  void _scheduleRetry() {
+    if (_retryTimer != null || _retryCount >= _maxRetries) return;
+    _retryTimer = Timer(
+      Duration(milliseconds: _retryCount == 0 ? 450 : 900),
+      () {
+        _retryTimer = null;
+        if (!mounted) return;
+        setState(() {
+          _retryCount++;
+          _loadArtwork();
+        });
+      },
+    );
   }
 
   @override

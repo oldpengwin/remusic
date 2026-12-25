@@ -386,13 +386,22 @@ class MusicKitBridge: NSObject, FlutterPlugin {
         DispatchQueue.main.async { result(nil) }
         return
       }
-      do {
-        let (data, _) = try await URLSession.shared.data(from: url)
-        DispatchQueue.main.async {
-          result(FlutterStandardTypedData(bytes: data))
+      // Downloading the same cold cover can fail once before the radio is
+      // ready. Retry the bytes before giving up and leaving the sleeve blank.
+      for attempt in 0..<2 {
+        do {
+          let (data, _) = try await URLSession.shared.data(from: url)
+          DispatchQueue.main.async {
+            result(FlutterStandardTypedData(bytes: data))
+          }
+          return
+        } catch {
+          guard attempt < 1 else {
+            DispatchQueue.main.async { result(nil) }
+            return
+          }
+          try? await Task.sleep(nanoseconds: 350_000_000)
         }
-      } catch {
-        DispatchQueue.main.async { result(nil) }
       }
     }
   }
@@ -400,26 +409,37 @@ class MusicKitBridge: NSObject, FlutterPlugin {
   private func resolveCatalogSong(title: String, artist: String?) async -> Song? {
     let cleanTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
     let cleanArtist = (artist ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-    var request = MusicCatalogSearchRequest(
-      term: "\(cleanTitle) \(cleanArtist)",
-      types: [Song.self]
-    )
-    request.limit = 5
-    do {
-      let response = try await request.response()
-      let wantedTitle = cleanTitle.lowercased()
-      let wantedArtist = cleanArtist.lowercased()
-      if let exact = response.songs.first(where: {
-        let titleMatch = $0.title.lowercased() == wantedTitle
-        let artistMatch = wantedArtist.isEmpty || $0.artistName.lowercased().contains(wantedArtist)
-        return titleMatch && artistMatch
-      }) {
-        return exact
+    let wantedTitle = cleanTitle.lowercased()
+    let wantedArtist = cleanArtist.lowercased()
+
+    // The first catalog lookup after a cold start can fail while MusicKit and
+    // its network stack are still warming up. Retry the lookup so the sleeve's
+    // first artwork and first play do not become a one-card-only failure.
+    for attempt in 0..<3 {
+      var request = MusicCatalogSearchRequest(
+        term: "\(cleanTitle) \(cleanArtist)",
+        types: [Song.self]
+      )
+      request.limit = 5
+      do {
+        let response = try await request.response()
+        if let exact = response.songs.first(where: {
+          let titleMatch = $0.title.lowercased() == wantedTitle
+          let artistMatch = wantedArtist.isEmpty || $0.artistName.lowercased().contains(wantedArtist)
+          return titleMatch && artistMatch
+        }) {
+          return exact
+        }
+        if let first = response.songs.first {
+          return first
+        }
+      } catch {
+        // Retried below unless this was the final attempt.
       }
-      return response.songs.first
-    } catch {
-      return nil
+      guard attempt < 2 else { return nil }
+      try? await Task.sleep(nanoseconds: UInt64(350_000_000 * (attempt + 1)))
     }
+    return nil
   }
 
   // MARK: - Full-song playback through the user's Apple Music account
@@ -434,13 +454,20 @@ class MusicKitBridge: NSObject, FlutterPlugin {
         result(false)
         return
       }
-      do {
-        ApplicationMusicPlayer.shared.queue = [song]
-        try await ApplicationMusicPlayer.shared.play()
-        activeEngine = .musicKit
-        result(true)
-      } catch {
-        result(false)
+      for attempt in 0..<2 {
+        do {
+          ApplicationMusicPlayer.shared.queue = [song]
+          try await ApplicationMusicPlayer.shared.play()
+          activeEngine = .musicKit
+          result(true)
+          return
+        } catch {
+          guard attempt < 1 else {
+            result(false)
+            return
+          }
+          try? await Task.sleep(nanoseconds: 350_000_000)
+        }
       }
     }
   }

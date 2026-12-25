@@ -21,9 +21,11 @@ SongModel _song(String id) => SongModel(
     );
 
 class _FakeSwipe extends SwipeViewModel {
-  _FakeSwipe({this.autoplay = true});
+  _FakeSwipe({this.autoplay = true, this.fail_first = 0});
 
   bool autoplay;
+  int fail_first;
+  int _start_attempts = 0;
   String song_id = 'a';
   final starts = <String>[];
   final stops = <String>[];
@@ -49,6 +51,8 @@ class _FakeSwipe extends SwipeViewModel {
   @override
   Future<bool> start_preview() async {
     starts.add(song_id);
+    _start_attempts++;
+    if (_start_attempts <= fail_first) return false;
     _active.value = SwipeViewModel.preview_source_key_for(_song(song_id));
     return true;
   }
@@ -124,6 +128,22 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(fake.starts, ['a', 'b']);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('a cold first preview that fails is retried automatically',
+      (tester) async {
+    final fake = _FakeSwipe(fail_first: 1);
+    final visible = ValueNotifier<bool>(true);
+    addTearDown(visible.dispose);
+
+    await _pumpSleeve(tester, fake, visible);
+    expect(fake.starts, ['a']);
+    expect(fake.is_preview_playing, isFalse);
+
+    await tester.pump(const Duration(milliseconds: 900));
+    expect(fake.starts, ['a', 'a']);
+    expect(fake.is_preview_playing, isTrue);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
