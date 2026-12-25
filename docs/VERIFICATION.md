@@ -7,7 +7,7 @@ Run on 21–24 December 2026 on the Windows build host.
 | check | command | result |
 |---|---|---|
 | static analysis | `flutter analyze --no-fatal-infos` | **No issues found** |
-| unit + widget suite | `flutter test --reporter compact` | **107 passed** |
+| unit + widget suite | `flutter test --reporter compact` | **121 passed** |
 | iOS simulator launch and library open | `flutter build ios --simulator --debug`; `xcrun simctl launch`; assert the process stays alive and its log contains `[startup] library ready` | **required before archive; both the launch crash and the boot-retry screen were reproduced in the Simulator** |
 | scene delegate | `flutter test test/config/ios_orientation_test.dart` | **uses the framework `FlutterSceneDelegate`; no custom scene class** |
 | tablet and split-view layouts | `flutter test test/widget/screens_smoke_test.dart` | **all pages at 320, 507, 744, 834, 1024, 1194 and 1366 logical px; 1.3× text; no overflow** |
@@ -51,7 +51,15 @@ What the suite covers:
 - the duration bar updates and scrubs, and dragging it does not swipe the
   sleeve; a warming Clear screen is shown while the first account pages load;
 - the Connect gate still blocks with no cache and opens once the first songs
-  land.
+  land;
+- cold-launch routing sends a connected service or cached library straight to
+  Clear and leaves a genuinely fresh install at onboarding;
+- the ear-bath asset shipped in the bundle is a real 60-second MP3 payload;
+- Last.fm verification classifies a valid user/key, error 10 (bad key),
+  errors 6/7 (username), suspended keys and malformed entry, and the setup
+  widget shows the verified username before linking ends;
+- a service disconnect opens a confirmation dialog, and a disconnected service
+  card reads Connect and is tappable.
 
 ## Distribution
 
@@ -227,6 +235,26 @@ What the suite covers:
   a canceled/stuck runner from blocking the next build, and the job timeout is
   180 minutes; the manual dispatch input `skip_simulator` is only used after
   the same app commit has passed the simulator gate.
+- Build `51807679341` (App Store Connect build
+  `22789c7c-24f1-4cbd-982d-74d44ed7d090`) is the shipped revision for cold
+  launch, auto-play, the audible ear bath, verified Last.fm linking and
+  recoverable service connections. The same app commit `9e245d4` passed the
+  121-test suite, analyzer and simulator launch gate on run `51799709280`; the
+  final dispatch skipped only that already-passed simulator step, then passed
+  release, archive, export, upload, tester assignment and beta submission.
+  App Store Connect reports `VALID`, both groups `IN_BETA_TESTING`, beta review
+  `APPROVED`, `autoNotifyEnabled` true and the new What to Test note. This
+  supersedes `51746856249`.
+  Cold launch now goes directly to Clear with no onboarding loader; the ambient
+  session is configured before the first frame and audio-session changes are
+  serialised, so the first preview cannot be switched back to ambient. The ear
+  bath now uses the foreground playback route and the bundled 60-second MP3
+  asset (verified by a bundled-asset test). Last.fm checks the key and username
+  against `user.getInfo` before storing them, shows which half failed, and
+  displays the canonical username in the setup flow, Connect and Settings.
+  Disconnects require confirmation, disconnected service cards read Connect,
+  Connect refreshes a stale connection state when opened, and an explicit Apple
+  Music disconnect is no longer undone by the MusicKit adoption probe.
 - Codemagic is no longer part of the release path; its automatic triggers are
   disabled.
 
