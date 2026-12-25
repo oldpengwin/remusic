@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:audio_session/audio_session.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,7 +9,6 @@ import 'core/router/app_router.dart';
 import 'core/theme/app_theme.dart';
 import 'data/local/database_helper.dart';
 import 'data/local/song_dao.dart';
-import 'data/remote/apple_music_service.dart';
 import 'data/secure/keychain_service.dart';
 import 'domain/services/library_sync_service.dart';
 import 'services/ad_service.dart';
@@ -65,33 +63,14 @@ Future<void> _start() async {
   });
   remusic_initial_location = launchLocation;
 
-  // The old onboarding route used to probe MusicKit before Clear painted.
-  // Keep that warm-up while skipping the route: the first sleeve's artwork
-  // and first song otherwise hit a cold MusicKit stack and fail only once.
-  await _boot('MusicKit status', () async {
-    await AppleMusicService.instance.get_authorisation_status();
-  });
-
-  // Configure the ambient session BEFORE the first frame. The previous order
-  // raced the Clear auto-play: it could switch the just-started playback
-  // session back to ambient (silent on the ring switch) on a cold launch.
-  await _boot('audio session', () async {
-    final session = await AudioSession.instance;
-    await session.configure(const AudioSessionConfiguration(
-      avAudioSessionCategory: AVAudioSessionCategory.ambient,
-      avAudioSessionCategoryOptions: AVAudioSessionCategoryOptions.mixWithOthers,
-      avAudioSessionMode: AVAudioSessionMode.defaultMode,
-      androidAudioAttributes: AndroidAudioAttributes(
-        contentType: AndroidAudioContentType.music,
-        usage: AndroidAudioUsage.media,
-      ),
-      androidAudioFocusGainType: AndroidAudioFocusGainType.gainTransientMayDuck,
-    ));
-  });
+  // The premium gate is read from Keychain/SQLite here, before the first
+  // sleeve. The slow StoreKit initialisation still happens after the frame.
+  await _boot('premium status', IapService.instance.load_cached_premium);
 
   // Paint the first frame before the optional SDKs warm up. Ads, StoreKit and
   // notifications must never hold the launch screen; each one reports its own
-  // failure through _boot.
+  // failure through _boot. The preview/ear-bath audio service owns the audio
+  // session from here, so it no longer needs a pre-frame configure.
   runApp(
     ProviderScope(
       overrides: [
@@ -101,10 +80,8 @@ Future<void> _start() async {
     ),
   );
 
-  // The offline feature database is optional on first frame. Copy it after
-  // the first frame so launch is not spent on a 28MB asset write; Discover
-  // waits for the same future if it is opened first.
-  unawaited(DatabaseHelper.ensure_acoustic_brainz());
+  // The offline feature database is optional on first frame and is now copied
+  // lazily by Discover or the delayed feature prefetch, never during launch.
 
   await _boot('notifications', NotificationService.init);
   await _boot('notification preference', () async {
@@ -113,9 +90,14 @@ Future<void> _start() async {
   });
   await _boot('attribution status', AttService.instance.init);
   await _boot('in-app purchases', IapService.instance.init);
-  await _boot('ads', () => AdService.instance.init(
-        is_premium: IapService.instance.is_premium,
-      ));
+  // The ad SDK's first init and interstitial load can take seconds and are
+  // not needed for the first sleeve or the first preview. Give the first card
+  // and its audio a clear runway, then initialise ads while the user swipes.
+  unawaited(Future<void>.delayed(const Duration(seconds: 2), () async {
+    await _boot('ads', () => AdService.instance.init(
+          is_premium: IapService.instance.is_premium,
+        ));
+  }));
 }
 
 void main() async {
@@ -152,8 +134,6 @@ class _LibraryBootstrapperState extends ConsumerState<_LibraryBootstrapper> {
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
       await ref.read(library_sync_service_provider).refresh();
-      if (!mounted) return;
-      ref.read(library_revision_provider.notifier).state++;
     });
   }
 

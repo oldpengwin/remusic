@@ -121,9 +121,8 @@ class ConnectViewModel extends Notifier<ConnectState> {
       _link_subscription?.cancel();
     });
 
-    // Restore existing connection state on rebuild
-    _restore_connection_state();
-
+    // The Connect screen refreshes this state in initState. Doing it here too
+    // made the same cached library kick off two refreshes on first open.
     return const ConnectState();
   }
 
@@ -148,13 +147,9 @@ class ConnectViewModel extends Notifier<ConnectState> {
 
     if (cached > 0) {
       // The rider can already enter with the saved stack. Refresh in the
-      // background so this screen is never a gate on a slow network.
-      final revision = ref.read(library_revision_provider.notifier);
-      unawaited(
-        ref.read(library_sync_service_provider).refresh().then((_) {
-          revision.state++;
-        }),
-      );
+      // background so this screen is never a gate on a slow network. The
+      // service's own onBatch bumps the shared revision.
+      unawaited(ref.read(library_sync_service_provider).refresh());
     } else {
       await _trigger_sync();
     }
@@ -330,6 +325,9 @@ class ConnectViewModel extends Notifier<ConnectState> {
           (await DatabaseHelper.read_state(AppStateKeys.offline_mode)) == 'true';
       await _song_repo.sync_library(
         offline_mode: offlineMode,
+        // An explicit Connect action or retry is the user asking for current
+        // data, so it bypasses the background full-sync cooldown.
+        force_full: true,
         onBatch: () {
           revision.state++;
           unawaited(_refresh_cached_songs());

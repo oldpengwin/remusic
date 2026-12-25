@@ -328,4 +328,5 @@ class AppStateKeys {
   static const String apple_connected   = 'apple_connected';
   static const String lastfm_connected  = 'lastfm_connected';
   static const String session_number    = 'session_number';
+  static const String last_full_sync    = 'last_full_sync';
 }

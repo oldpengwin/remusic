@@ -104,8 +104,24 @@ class SongRepository {
 
   // ── Library sync ──────────────────────────────────────────────────────────
 
+  /// The full library walk (all Spotify pages and all Apple Music pages) is
+  /// the expensive part. The first page still runs on every refresh for early
+  /// wins; the full walk is skipped while the cache is fresh. An explicit
+  /// reconnect or retry forces it.
+  static const Duration full_sync_ttl = Duration(minutes: 15);
+
+  static bool should_run_full_sync({
+    required int? last_full_ts,
+    required int now_ms,
+    bool force = false,
+  }) =>
+      force ||
+      last_full_ts == null ||
+      now_ms - last_full_ts >= full_sync_ttl.inMilliseconds;
+
   Future<int> sync_library({
     bool offline_mode = false,
+    bool force_full = false,
     void Function()? onBatch,
   }) async {
     final connectivity = await Connectivity().checkConnectivity();
@@ -127,6 +143,15 @@ class SongRepository {
     final spotifyConnected = await KeychainService.spotify_connected();
     final appleConnected = await KeychainService.apple_music_connected();
 
+    final lastFull = int.tryParse(
+      (await DatabaseHelper.read_state(AppStateKeys.last_full_sync)) ?? '',
+    );
+    final fullDue = should_run_full_sync(
+      last_full_ts: lastFull,
+      now_ms: DateTime.now().millisecondsSinceEpoch,
+      force: force_full,
+    );
+
     int added = 0;
     Object? firstError;
 
@@ -138,14 +163,14 @@ class SongRepository {
       sources.add(_runSource(
         'Spotify',
         () => _sync_spotify_preview(onBatch: onBatch),
-        () => _sync_spotify(onBatch: onBatch),
+        fullDue ? () => _sync_spotify(onBatch: onBatch) : () async => 0,
       ));
     }
     if (appleConnected) {
       sources.add(_runSource(
         'Apple Music',
         () => _sync_apple_preview(onBatch: onBatch),
-        () => _sync_apple(onBatch: onBatch),
+        fullDue ? () => _sync_apple(onBatch: onBatch) : () async => 0,
       ));
     }
     if (sources.isNotEmpty) {
@@ -172,6 +197,12 @@ class SongRepository {
       }
     }
 
+    if (firstError == null && fullDue) {
+      await DatabaseHelper.write_state(
+        AppStateKeys.last_full_sync,
+        '${DateTime.now().millisecondsSinceEpoch}',
+      );
+    }
     if (added == 0 && firstError != null) throw firstError;
     return added;
   }

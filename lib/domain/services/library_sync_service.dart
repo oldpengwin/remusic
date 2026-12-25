@@ -31,7 +31,16 @@ class LibrarySyncService {
   final void Function()? onBatch;
   final void Function(bool)? onSyncing;
 
-  Future<void> refresh() async {
+  Future<void>? _inFlight;
+
+  /// The bootstrapper and Connect can both ask for a refresh at launch. Share
+  /// the one in-flight pass instead of downloading and writing the library
+  /// twice; callers that arrive mid-pass simply await the same future.
+  Future<void> refresh({bool force_full = false}) =>
+      _inFlight ??=
+          _refresh(force_full).whenComplete(() => _inFlight = null);
+
+  Future<void> _refresh(bool force_full) async {
     try {
       final status = await _repository.refresh_connection_status();
       if (!status.spotify && !status.apple) return;
@@ -42,6 +51,7 @@ class LibrarySyncService {
       try {
         await _repository.sync_library(
           offline_mode: offlineSetting,
+          force_full: force_full,
           onBatch: onBatch,
         );
       } finally {

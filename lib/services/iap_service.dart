@@ -90,13 +90,18 @@ class IapService {
 
   // ── Init ──────────────────────────────────────────────────────────────────
 
-  Future<void> init() async {
-    // Restore premium status from both stores. Keychain normally survives a
-    // reinstall; SQLite is the local fallback when Keychain access fails.
+  /// Cheap premium read for the launch critical path. Keychain normally
+  /// survives a reinstall; SQLite is the local fallback. StoreKit remains in
+  /// [init], which runs after the first frame.
+  Future<void> load_cached_premium() async {
     final keychainPremium = await KeychainService.is_premium();
     final sqlitePremium =
         (await DatabaseHelper.read_state(AppStateKeys.is_premium)) == 'true';
     _is_premium = keychainPremium || sqlitePremium;
+  }
+
+  Future<void> init() async {
+    await load_cached_premium();
 
     _is_available = await _iap.isAvailable();
     if (!_is_available) {

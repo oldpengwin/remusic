@@ -72,8 +72,12 @@ class SwipeViewModel extends AsyncNotifier<SwipeState> {
 
   Timer? _toast_timer;
   Timer? _minute_timer;
+  Timer? _prefetch_timer;
   bool _refresh_pending = false;
   bool _ready = false;
+  bool _reload_in_flight = false;
+  bool _reload_again = false;
+  bool _disposed = false;
 
   @override
   Future<SwipeState> build() async {
@@ -94,38 +98,53 @@ class SwipeViewModel extends AsyncNotifier<SwipeState> {
       unawaited(_reload_stack());
     });
 
-    await _sort_service.init();
+    // The stack, taste row and two persisted switches are independent reads.
+    // Start them together; the single SQLite connection still orders the
+    // statements, but the Dart awaits no longer stack behind one another.
+    final sortFuture = _sort_service.init();
+    final tasteFuture = _taste_engine.init();
+    final settingsFuture = DatabaseHelper.read_states([
+      AppStateKeys.vibration_on,
+      AppStateKeys.autoplay_on,
+    ]);
+    await sortFuture;
     _ready = true;
-    await _taste_engine.init();
+    await tasteFuture;
+    final settings = await settingsFuture;
 
     // Load persisted settings.
-    final is_premium = await IapService.instance.is_premium;
+    final is_premium = IapService.instance.is_premium;
 
     // Keychain can outlive the database (reinstall). Make the gate inside the
     // sort service agree with the IAP service before the first decision.
     if (is_premium) _sort_service.grant_premium();
 
-    final vibration_setting =
-        await DatabaseHelper.read_state(AppStateKeys.vibration_on);
-    final autoplay_setting =
-        await DatabaseHelper.read_state(AppStateKeys.autoplay_on);
-
-    if (_refresh_pending) {
-      _refresh_pending = false;
-      await _sort_service.refresh_stack();
-    }
+    final refreshAfterBuild = _refresh_pending;
+    _refresh_pending = false;
 
     final state = SwipeState(
       current_song:  _sort_service.current_song,
       session:       _sort_service.session.copy_with(is_premium: is_premium),
       is_loading:    false,
       stack_exhausted: _sort_service.is_exhausted,
-      vibration_enabled: vibration_setting != 'false',
-      autoplay_enabled: autoplay_setting != 'false',
+      vibration_enabled: settings[AppStateKeys.vibration_on] != 'false',
+      autoplay_enabled: settings[AppStateKeys.autoplay_on] != 'false',
     );
 
-    // Pre-fetch audio features for the first few cards
-    _prefetch_features();
+    // Do not hold the first card for a second full stack fetch just because a
+    // sync batch landed during startup. The cached current card paints now;
+    // the refresh lands a moment later through the single-flight path.
+    if (refreshAfterBuild) {
+      Future<void>.delayed(const Duration(milliseconds: 40), () {
+        if (!_disposed) unawaited(_reload_stack());
+      });
+    }
+
+    // The 28MB acoustic asset copy and feature lookups are a prefetch for
+    // later cards, not a prerequisite for the first one. Let the first sleeve
+    // and its audio settle before that work starts.
+    _prefetch_timer =
+        Timer(const Duration(milliseconds: 1400), _prefetch_features);
 
     // Start the 30-second still-deciding timer
     _reset_minute_timer();
@@ -145,29 +164,44 @@ class SwipeViewModel extends AsyncNotifier<SwipeState> {
       IapService.instance.remove_premium_listener(onPremiumChanged);
       _toast_timer?.cancel();
       _minute_timer?.cancel();
+      _prefetch_timer?.cancel();
+      _disposed = true;
       _audio.stop_preview();
     });
 
     return state;
   }
 
-  /// Called when a background library refresh finishes. If the provider is
-  /// still building, remember the signal and apply it before returning state.
+  /// Called when a background library refresh finishes. Coalesce bursts of
+  /// revision bumps (preview page + full page + bootstrap) into one extra
+  /// stack reload instead of refetching the whole library for every batch.
   Future<void> _reload_stack() async {
-    await _sort_service.refresh_stack();
-    if (state.valueOrNull == null) {
-      _refresh_pending = true;
+    if (_reload_in_flight) {
+      _reload_again = true;
       return;
     }
-    final previous = state.valueOrNull?.current_song?.spotify_id;
-    final next = _sort_service.current_song;
-    if (previous != next?.spotify_id) {
-      await _audio.stop_preview();
+    _reload_in_flight = true;
+    try {
+      do {
+        _reload_again = false;
+        await _sort_service.refresh_stack();
+        if (state.valueOrNull == null) {
+          _refresh_pending = true;
+          return;
+        }
+        final previous = state.valueOrNull?.current_song?.spotify_id;
+        final next = _sort_service.current_song;
+        if (previous != next?.spotify_id) {
+          await _audio.stop_preview();
+        }
+        state_update((s) => s.copy_with(
+          current_song:   _sort_service.current_song,
+          stack_exhausted:_sort_service.is_exhausted,
+        ));
+      } while (_reload_again);
+    } finally {
+      _reload_in_flight = false;
     }
-    state_update((s) => s.copy_with(
-      current_song:   _sort_service.current_song,
-      stack_exhausted:_sort_service.is_exhausted,
-    ));
   }
 
   // ── Decision handlers ─────────────────────────────────────────────────────
