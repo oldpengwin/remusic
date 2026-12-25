@@ -257,6 +257,18 @@ What the suite covers:
   Disconnects require confirmation, disconnected service cards read Connect,
   Connect refreshes a stale connection state when opened, and an explicit Apple
   Music disconnect is no longer undone by the MusicKit adoption probe.
+- Build `51816296133` (App Store Connect build
+  `17abcf87-0887-4223-8fba-7ddba68c68ea`) is the first-card cold-start fix. The
+  first sleeve's cover, MusicKit catalog lookup, playback and auto-play are now
+  retried when the very first request fails while later cards succeed; network
+  covers retry with a fresh cache key, the native catalog search and play are
+  retried in Swift, MusicKit status is warmed before the first frame, and a
+  failed first auto-play has a bounded retry that still respects a manual
+  pause. The 123-test suite includes first-artwork and first-preview fail-once
+  regressions. This commit passed the full simulator launch gate (not skipped);
+  the workflow now shuts the simulator down before the release build, and the
+  whole run completed in 40m44s. App Store Connect reports `VALID`, both groups
+  `IN_BETA_TESTING`, beta review `APPROVED`, and `autoNotifyEnabled` true.
 - Codemagic is no longer part of the release path; its automatic triggers are
   disabled.
 
