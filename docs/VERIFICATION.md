@@ -7,7 +7,7 @@ Run on 21–24 December 2026 on the Windows build host.
 | check | command | result |
 |---|---|---|
 | static analysis | `flutter analyze --no-fatal-infos` | **No issues found** |
-| unit + widget suite | `flutter test --reporter compact` | **128 passed** |
+| unit + widget suite | `flutter test --reporter compact` | **133 passed** |
 | iOS simulator launch and library open | `flutter build ios --simulator --debug`; `xcrun simctl launch`; assert the process stays alive and its log contains `[startup] library ready` | **required before archive; both the launch crash and the boot-retry screen were reproduced in the Simulator** |
 | scene delegate | `flutter test test/config/ios_orientation_test.dart` | **uses the framework `FlutterSceneDelegate`; no custom scene class** |
 | tablet and split-view layouts | `flutter test test/widget/screens_smoke_test.dart` | **all pages at 320, 507, 744, 834, 1024, 1194 and 1366 logical px; 1.3× text; no overflow** |
@@ -70,6 +70,14 @@ What the suite covers:
   unchanged at ~300ms, fetch_swipe_stack 27→25ms, sort init 28→21ms, stack
   refresh 75→22ms. The O(N²) membership check and the decided-row re-append
   are gone; the network full walk remains the dominant cost.
+- The You tab no longer carries a second Settings door; Clear, Discover and
+  You all put the gear in the top-right.
+- Last.fm verification pings `library.getartists` (documented lowercase
+  method, expected `artists` content) before falling back to `user.getinfo`;
+  invalid key, missing user, suspended key, empty library and unexpected
+  payloads are covered. A late Connect restore cannot overwrite a completed
+  Last.fm link or disconnect, and a malformed response releases the saving
+  state with a fixed error.
 
 ## Distribution
 
