@@ -297,6 +297,19 @@ What the suite covers:
   submission completed in 40m40s. App Store Connect reports `VALID`, both
   groups `IN_BETA_TESTING`, beta review `APPROVED`, and `autoNotifyEnabled`
   true.
+- Build `52040500910` (App Store Connect build
+  `c45ced6b-1323-4868-8947-eefdd17f1304`) removes the duplicate Settings door
+  from the You tab and makes the top-right action a gear on Clear, Discover and
+  You. Last.fm linking now pings the account's own library
+  (`library.getartists`, documented lowercase request) and accepts expected
+  `artists` content, even for an empty library, before falling back to
+  `user.getinfo`; key/user errors, suspended keys and unexpected payloads are
+  distinguished, a malformed response always releases the saving state, and a
+  late Connect restore can no longer overwrite a completed link or disconnect.
+  The 133-test suite passed, the simulator gate ran and passed, and release,
+  archive, export, upload, assignment and beta submission completed in 32m24s.
+  App Store Connect reports `VALID`, both groups `IN_BETA_TESTING`, beta review
+  `APPROVED`, and `autoNotifyEnabled` true.
 - Codemagic is no longer part of the release path; its automatic triggers are
   disabled.
 
