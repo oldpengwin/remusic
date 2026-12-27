@@ -457,6 +457,31 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('the settings gear is the only settings door in You',
+      (tester) async {
+    await _pump(tester, const YouScreen(), [
+      stats_view_model_provider.overrideWith(_FakeStats.new),
+    ]);
+    expect(find.byIcon(Icons.settings_rounded), findsOneWidget);
+    expect(find.text('Settings'), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('the top-right settings action is a gear on Clear and Discover',
+      (tester) async {
+    await _pump(tester, const SwipeScreen(), [
+      swipe_view_model_provider.overrideWith(_FakeSwipe.new),
+    ]);
+    expect(find.byIcon(Icons.settings_rounded), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+
+    await _pump(tester, const DiscoverScreen(), [
+      discover_view_model_provider.overrideWith(_FakeDiscover.new),
+    ]);
+    expect(find.byIcon(Icons.settings_rounded), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('stats screen renders charts and milestones', (tester) async {
     await _pump(tester, const StatsScreen(), [
       stats_view_model_provider.overrideWith(_FakeStats.new),

@@ -7,6 +7,7 @@ import '../../../core/constants/app_strings.dart';
 import '../../../core/constants/app_text_styles.dart';
 import '../../../core/motion/ui_moment.dart';
 import '../../../core/theme/app_tokens.dart';
+import '../../../data/remote/lastfm_api_service.dart';
 import '../../../data/secure/keychain_service.dart';
 import '../../../shared/widgets/moments/moment_glyph.dart';
 import '../../../shared/widgets/remusic_button.dart';
@@ -87,9 +88,22 @@ class _LastfmSetupFlowState extends ConsumerState<LastfmSetupFlow> {
       _verification_message = '';
       _key_verified = false;
     });
-    final result = await ref
-        .read(connect_view_model_provider.notifier)
-        .save_lastfm_connection(api_key: key, username: username);
+    final LastfmVerification result;
+    try {
+      result = await ref
+          .read(connect_view_model_provider.notifier)
+          .save_lastfm_connection(api_key: key, username: username);
+    } catch (error, stack) {
+      debugPrint('[lastfm] verification failed: ${error.runtimeType}\n$stack');
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _key_error = 'Could not verify Last.fm. Check the connection and try again.';
+        _verification_message =
+            'Could not verify Last.fm. Check the connection and try again.';
+      });
+      return;
+    }
     if (!mounted) return;
     setState(() {
       _saving = false;

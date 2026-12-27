@@ -321,7 +321,7 @@ class _SwipeScreenState extends ConsumerState<SwipeScreen>
             ),
           ),
           RemusicIconButton(
-            icon: Icons.tune_rounded,
+            icon: Icons.settings_rounded,
             semantic_label: 'Open settings',
             filled: true,
             onTap: () => context.push(AppRoutes.settings),

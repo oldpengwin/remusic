@@ -67,9 +67,10 @@ class LastfmApiService {
 
   // ── API key and username verification ─────────────────────────────────────
 
-  /// Checks the user-supplied key and username against Last.fm before anything
-  /// is stored. The same response tells us which half failed: an invalid key
-  /// returns error 10, an unknown username returns error 6.
+  /// Checks the key by making a basic read against the user's own library.
+  /// A valid key+user returns an `artists` object — even for an empty library.
+  /// Only if that ping is unusable do we fall back to the public profile
+  /// endpoint, whose method name is also sent in the documented lowercase form.
   Future<LastfmVerification> verify_connection({
     required String api_key,
     required String username,
@@ -91,36 +92,93 @@ class LastfmApiService {
       );
     }
 
+    LastfmVerification? libraryFailure;
     try {
-      final response = await _dio.get(_base_url, queryParameters: {
-        'method':  'user.getInfo',
-        'user':    user,
-        'api_key': key,
-        'format':  _format,
-      });
-      final data = response.data;
-      if (data is Map<String, dynamic>) {
-        return parse_verification(data);
-      }
-      return const LastfmVerification(
-        key_valid: false,
-        username_valid: false,
-        message: 'Last.fm returned an unexpected response.',
+      final library = await _get_json(
+        method: 'library.getartists',
+        api_key: key,
+        username: user,
+        extra: const {'limit': '1'},
       );
+      if (library != null) {
+        final result = parse_verification(
+          library,
+          fallback_username: user,
+        );
+        if (result.valid) return result;
+        libraryFailure = result;
+      } else {
+        libraryFailure = const LastfmVerification(
+          key_valid: false,
+          username_valid: false,
+          message: 'Last.fm returned an unexpected library response.',
+        );
+      }
     } on DioException catch (e) {
-      debugPrint('Last.fm verify error: ${e.type}');
+      debugPrint('Last.fm library ping error: ${e.type}');
+    }
+
+    try {
+      final profile = await _get_json(
+        method: 'user.getinfo',
+        api_key: key,
+        username: user,
+      );
+      if (profile != null) {
+        return parse_verification(profile, fallback_username: user);
+      }
+    } on DioException catch (e) {
+      debugPrint('Last.fm profile ping error: ${e.type}');
+      if (libraryFailure != null) return libraryFailure;
       return const LastfmVerification(
         key_valid: false,
         username_valid: false,
         message: 'Could not reach Last.fm. Check the connection and try again.',
       );
     }
+
+    return libraryFailure ??
+        const LastfmVerification(
+          key_valid: false,
+          username_valid: false,
+          message: 'Last.fm returned an unexpected response.',
+        );
   }
 
-  /// Last.fm returns HTTP 200 with an error object for bad credentials.
-  /// Remote messages are deliberately not shown: only our fixed labels leave
-  /// this boundary.
-  static LastfmVerification parse_verification(Map<String, dynamic> data) {
+  Future<Map<String, dynamic>?> _get_json({
+    required String method,
+    required String api_key,
+    required String username,
+    Map<String, String>? extra,
+  }) async {
+    final response = await _dio.get(_base_url, queryParameters: {
+      'method': method,
+      'user': username,
+      'api_key': api_key,
+      'format': _format,
+      ...?extra,
+    });
+    final data = response.data;
+    if (data is Map) return data.cast<String, dynamic>();
+    if (data is String) {
+      try {
+        final decoded = jsonDecode(data);
+        if (decoded is Map) return decoded.cast<String, dynamic>();
+      } on FormatException {
+        return null;
+      }
+    }
+    return null;
+  }
+
+  /// Last.fm returns HTTP 200 with an error object for bad credentials, and
+  /// the success body is wrapped: `library.getartists` returns `artists`,
+  /// `user.getinfo` returns `user`. Remote messages are deliberately not
+  /// shown: only our fixed labels leave this boundary.
+  static LastfmVerification parse_verification(
+    Map<String, dynamic> data, {
+    String? fallback_username,
+  }) {
     final rawError = data['error'];
     final error = rawError == null ? null : int.tryParse('$rawError');
     if (error == 10) {
@@ -161,20 +219,45 @@ class LastfmApiService {
       );
     }
 
-    final user = data['user'];
-    final name = user is Map ? user['name']?.toString().trim() : null;
-    if (name == null || name.isEmpty) {
+    final artists = data['artists'];
+    if (artists is Map || artists is List) {
+      String? name;
+      if (artists is Map) {
+        final attrs = artists['@attr'];
+        if (attrs is Map) name = attrs['user']?.toString().trim();
+      }
+      final resolved = (name == null || name.isEmpty)
+          ? fallback_username?.trim()
+          : name;
+      if (resolved != null && resolved.isNotEmpty) {
+        return LastfmVerification(
+          key_valid: true,
+          username_valid: true,
+          username: resolved,
+          message: 'Verified @$resolved.',
+        );
+      }
       return const LastfmVerification(
         key_valid: true,
         username_valid: false,
-        message: 'Last.fm did not return a username for that profile.',
+        message: 'Last.fm did not return a username for that library.',
       );
     }
-    return LastfmVerification(
+
+    final user = data['user'];
+    final name = user is Map ? user['name']?.toString().trim() : null;
+    if (name != null && name.isNotEmpty) {
+      return LastfmVerification(
+        key_valid: true,
+        username_valid: true,
+        username: name,
+        message: 'Verified @$name.',
+      );
+    }
+    return const LastfmVerification(
       key_valid: true,
-      username_valid: true,
-      username: name,
-      message: 'Verified @$name.',
+      username_valid: false,
+      message: 'Last.fm returned an unexpected response.',
     );
   }
 

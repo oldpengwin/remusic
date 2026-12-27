@@ -101,6 +101,7 @@ class ConnectViewModel extends Notifier<ConnectState> {
   StreamSubscription<Uri>? _link_subscription;
   Timer? _spotify_auth_timeout;
   bool _disposed = false;
+  int _lastfm_generation = 0;
 
   @override
   ConnectState build() {
@@ -129,19 +130,30 @@ class ConnectViewModel extends Notifier<ConnectState> {
   // ── Connection state restore ──────────────────────────────────────────────
 
   Future<void> _restore_connection_state() async {
+    final lastfmGeneration = _lastfm_generation;
     final status = await _song_repo.refresh_connection_status();
     final cached = await _song_repo.count_available();
     final lastfmUsername = await KeychainService.get_lastfm_username();
     if (_disposed) return;
 
-    state = state.copy_with(
-      spotify_connected: status.spotify,
-      apple_connected:   status.apple,
-      lastfm_connected:  status.lastfm,
-      lastfm_username:   lastfmUsername,
-      clear_lastfm_username: lastfmUsername == null,
-      cached_songs:      cached,
-    );
+    if (lastfmGeneration == _lastfm_generation) {
+      state = state.copy_with(
+        spotify_connected: status.spotify,
+        apple_connected:   status.apple,
+        lastfm_connected:  status.lastfm,
+        lastfm_username:   lastfmUsername,
+        clear_lastfm_username: lastfmUsername == null,
+        cached_songs:      cached,
+      );
+    } else {
+      // The user finished a Last.fm link (or disconnect) while this restore
+      // was in flight. Keep that newer verdict; only refresh the services.
+      state = state.copy_with(
+        spotify_connected: status.spotify,
+        apple_connected:   status.apple,
+        cached_songs:      cached,
+      );
+    }
 
     if (!status.spotify && !status.apple) return;
 
@@ -251,6 +263,7 @@ class ConnectViewModel extends Notifier<ConnectState> {
     await KeychainService.save_lastfm_api_key(api_key.trim());
     await KeychainService.save_lastfm_username(verified);
     await DatabaseHelper.write_state(AppStateKeys.lastfm_connected, 'true');
+    _lastfm_generation++;
     if (!_disposed) {
       state = state.copy_with(
         lastfm_connected: true,
@@ -264,6 +277,7 @@ class ConnectViewModel extends Notifier<ConnectState> {
 
   Future<void> disconnect_lastfm() async {
     await _song_repo.disconnect_lastfm();
+    _lastfm_generation++;
     state = state.copy_with(
       lastfm_connected: false,
       clear_lastfm_username: true,

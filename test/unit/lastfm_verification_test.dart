@@ -13,6 +13,40 @@ void main() {
     expect(result.valid, isTrue);
   });
 
+  test('a library ping with expected artists content passes even when empty', () {
+    final result = LastfmApiService.parse_verification(
+      {
+        'artists': {
+          'artist': [],
+          '@attr': {'user': 'FrostOnLastFm', 'total': '0'},
+        },
+      },
+      fallback_username: 'frost',
+    );
+    expect(result.key_valid, isTrue);
+    expect(result.username_valid, isTrue);
+    expect(result.username, 'FrostOnLastFm');
+    expect(result.valid, isTrue);
+  });
+
+  test('a library ping without @attr falls back to the entered username', () {
+    final result = LastfmApiService.parse_verification(
+      {'artists': {'artist': <dynamic>[]}},
+      fallback_username: 'frost',
+    );
+    expect(result.valid, isTrue);
+    expect(result.username, 'frost');
+  });
+
+  test('an unexpected response is not accepted as a linked account', () {
+    final result = LastfmApiService.parse_verification(
+      {'unexpected': true},
+      fallback_username: 'frost',
+    );
+    expect(result.valid, isFalse);
+    expect(result.message, contains('unexpected'));
+  });
+
   test('error 10 marks the key itself as rejected', () {
     final result = LastfmApiService.parse_verification({
       'error': 10,

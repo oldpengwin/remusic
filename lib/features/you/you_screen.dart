@@ -131,12 +131,6 @@ class _YouScreenState extends ConsumerState<YouScreen> {
           onTap: () => context.push(AppRoutes.stats),
         ),
         _Door(
-          icon: Icons.tune_rounded,
-          title: 'Settings',
-          subtitle: 'Services, haptics, audio and theme',
-          onTap: () => context.push(AppRoutes.settings),
-        ),
-        _Door(
           icon: Icons.shield_outlined,
           title: 'Privacy',
           subtitle: 'What stays on this device',
